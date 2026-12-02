@@ -90,7 +90,7 @@ Kecepatan dan akselerasi menunjukkan hasil gerak kendaraan, sedangkan kedua peda
 \label{subsec:obd}
 \textit{On-Board Diagnostics} II (OBD-II) adalah antarmuka diagnostik pada kendaraan yang memberi akses ke data unit kendali mesin (ECU). Permintaan data OBD-II terdiri atas byte mode dan nomor parameter (\textit{parameter identification}, PID). Mode dan PID tersebut dijelaskan dalam standar SAE J1979, dan produsen kendaraan juga dapat mendefinisikan PID sendiri. Kendaraan tidak wajib mendukung semua PID. Menurut lembar data ELM327, PID 00 pada mode 01 menunjukkan daftar PID yang didukung kendaraan dan wajib didukung oleh semua kendaraan. PID pada mode 22 umumnya milik produsen dan tidak dipublikasikan secara luas, sehingga isinya berbeda untuk setiap merek kendaraan.
 
-ELM327 adalah penerjemah yang menjembatani port OBD-II dengan antarmuka serial standar, sehingga komputer dapat membaca data kendaraan. ELM327 dapat mendeteksi dan menerjemahkan sembilan protokol OBD secara otomatis. Penelitian ini memakai adaptor ELM327 dengan koneksi WiFi, sehingga program Python di laptop membaca data melalui jaringan nirkabel. Setiap PID diminta satu per satu, sehingga laju cuplik bergantung pada jumlah PID yang dibaca dan waktu respons kendaraan. Menurut Michailidis dkk., laju cuplik OBD-II umumnya berkisar 1 sampai 100~Hz, bergantung pada jumlah PID yang diminta, batasan protokol, dan beban ECU. Lembar data ELM327 juga mengingatkan bahwa kendaraan lama mungkin tidak dapat menerima permintaan yang terlalu cepat.
+ELM327 adalah penerjemah yang menjembatani port OBD-II dengan antarmuka serial standar, sehingga komputer dapat membaca data kendaraan. ELM327 dapat mendeteksi dan menerjemahkan sembilan protokol OBD secara otomatis. Penelitian ini memakai adaptor ELM327 dengan koneksi Bluetooth Classic, sehingga program Python di laptop membaca data melalui \textit{virtual serial port} atau \textit{socket} RFCOMM. Setiap PID diminta satu per satu, sehingga laju cuplik bergantung pada jumlah PID yang dibaca dan waktu respons kendaraan. Menurut Michailidis dkk., laju cuplik OBD-II umumnya berkisar 1 sampai 100~Hz, bergantung pada jumlah PID yang diminta, batasan protokol, dan beban ECU. Lembar data ELM327 juga mengingatkan bahwa kendaraan lama mungkin tidak dapat menerima permintaan yang terlalu cepat.
 
 Penelitian terdahulu memakai beberapa cara untuk membaca data kendaraan nyata. Ceven dkk. membangun perangkat akuisisi dari Raspberry Pi 3 Model B+ dan modul PiCAN 2 yang membaca data ECU secara \textit{real-time} melalui konektor OBD-II dan CAN bus. Carmona dkk. menambahkan IMU dan GPS di samping data kendaraan. Sa\u{g}ba\c{s} memakai smartphone yang terhubung ke adaptor OBD-II dan sensor gerak ponsel. Malekian dkk. membaca kecepatan dan aliran massa udara dari OBD-II untuk menghitung jarak tempuh dan konsumsi bahan bakar armada kendaraan, lalu mengirimkan datanya melalui WiFi ke server.
 
@@ -109,7 +109,7 @@ Penelitian ini tidak memakai IMU. Fitur model dibatasi pada besaran yang tersedi
     \hline
     Putaran mesin & OutGauge & PID 0C & rpm \\
     \hline
-    Posisi \textit{throttle} & OutGauge & PID 11 & PID 49 (pedal akselerator) dipakai jika tersedia \\
+    Posisi \textit{throttle} & OutGauge & PID 49 & posisi pedal akselerator, dikoreksi ke 0--100\% \\
     \hline
     Akselerasi longitudinal & selisih kecepatan & selisih kecepatan & diratakan dengan Persamaan~\ref{eq:moving-average} \\
     \hline

@@ -6,7 +6,7 @@
 Dari penelitian yang akan dilakukan, diharapkan diperoleh hasil sebagai berikut:
 \begin{enumerate}
   \item Sistem akuisisi telemetri yang merekam data OutGauge dan MotionSim dari BeamNG.drive pada frekuensi tetap 10~Hz, beserta dataset berlabel normal dan ugal-ugalan dari beberapa sesi mengemudi.
-  \item Program akuisisi OBD-II yang membaca kecepatan, RPM, dan posisi \textit{throttle} dari mobil melalui adaptor ELM327 WiFi, beserta hasil pengukuran laju cuplik yang tercapai.
+  \item Program akuisisi OBD-II yang membaca kecepatan, RPM, dan posisi pedal akselerator dari mobil melalui adaptor ELM327 Bluetooth, beserta hasil pengukuran laju cuplik yang tercapai.
   \item Model hibrida CNN-BiLSTM dengan aktivasi PReLU yang memenuhi kriteria pada Tabel~\ref{tab:kriteria}, yaitu akurasi minimal 90\% dan \textit{F1-score} minimal 0,85 untuk setiap kelas pada data simulator, serta akurasi minimal 80\% dan \textit{F1-score} minimal 0,75 untuk setiap kelas pada pengujian di mobil.
   \item Analisis kontribusi setiap fitur terhadap keputusan model.
   \item Program klasifikasi \textit{real-time} untuk simulator dan mobil yang menghasilkan prediksi dengan latensi rata-rata tidak lebih dari 0,3~s.
@@ -148,7 +148,182 @@ Untuk melihat fitur yang paling menentukan, dihitung AUC setiap fitur tunggal pa
 
 Putaran mesin dan posisi gigi menjadi pembeda terkuat. Pada sesi normal, 54\% cuplikan berada pada gigi 7, sedangkan pada sesi ugal-ugalan sebagian besar cuplikan berada pada gigi 3 sampai 5 dengan putaran mesin yang lebih tinggi. Hal ini sesuai dengan indikator perilaku agresif pada BAB II. Fitur gerak lateral dan kemudi tidak membedakan kelas melalui nilai sesaatnya, tetapi melalui variasinya dalam satu jendela, yang merupakan jenis pola yang ditangkap oleh lapisan konvolusi dan LSTM.
 
-Model final memakai empat fitur inti pada Tabel~\ref{tab:fitur}, karena mobil uji hanya menyediakan data melalui OBD-II. Tiga fitur inti, yaitu putaran mesin (AUC 0,93), kecepatan (0,70), dan kedalaman pedal gas (0,70), sudah membedakan kelas pada dataset percobaan 2. Nilai AUC akselerasi longitudinal sebesar 0,78 berasal dari MotionSim, sehingga daya pisah akselerasi hasil selisih kecepatan perlu diukur ulang. Posisi gigi dengan AUC 0,80 tidak termasuk fitur inti dan hanya ditambahkan jika mobil uji menyediakannya.
+Model final memakai empat fitur inti pada Tabel~\ref{tab:fitur}, karena mobil uji hanya menyediakan data melalui OBD-II. Tiga fitur inti, yaitu putaran mesin (AUC 0,93), kecepatan (0,70), dan kedalaman pedal gas (0,70), sudah membedakan kelas pada dataset percobaan 2. Nilai AUC akselerasi longitudinal sebesar 0,78 berasal dari MotionSim, sehingga daya pisah akselerasi hasil selisih kecepatan perlu diukur ulang. Posisi gigi dengan AUC 0,80 tidak termasuk fitur inti karena mobil uji tidak menyediakan PID A4 (Subbab~\ref{subsec:hasil-obd}).
+
+\subsection{Pemindaian OBD-II pada Mobil Uji}
+\label{subsec:hasil-obd}
+Peneliti memindai port OBD-II mobil uji pada 2 Desember 2026 pukul 11.54 WIB untuk memeriksa apakah fitur inti pada Tabel~\ref{tab:fitur} dapat dibaca dari mobil, dan untuk mengukur laju cuplik $f_{s}$ yang tercapai. Mobil uji bermesin bensin. Pemindaian memakai adaptor ELM327 v1.5 dengan koneksi Bluetooth Classic (RFCOMM). Program pemindai Python berjalan di laptop Windows. Selama pemindaian, mesin menyala dalam kondisi \textit{idle} dan mobil diam. Tabel~\ref{tab:obd-konfigurasi} merangkum konfigurasi pengujian.
+
+\begin{table}[H]
+  \centering
+  \caption{Konfigurasi pemindaian OBD-II}
+  \label{tab:obd-konfigurasi}
+  \small
+  \begin{tabular}{|p{4.2cm}|p{9.6cm}|}
+    \hline
+    \textbf{Aspek} & \textbf{Nilai} \\
+    \hline
+    Adaptor & ELM327 v1.5, Bluetooth Classic (RFCOMM), alamat 00:1D:A5:0B:24:E2, kanal 1 \\
+    \hline
+    Protokol OBD & ISO 15765-4 (CAN 11 bit, 500 kbaud), terdeteksi otomatis \\
+    \hline
+    Standar OBD kendaraan & EOBD (Eropa), dibaca dari PID 1C \\
+    \hline
+    Tegangan aki & 14,1~V dari adaptor; 13,98~V dari ECU (PID 42) \\
+    \hline
+    ECU yang menjawab & 7E8 (modul mesin) \\
+    \hline
+    Kondisi uji & Mesin \textit{idle}, kecepatan 0 km/jam, putaran mesin sekitar 830 rpm \\
+    \hline
+  \end{tabular}
+\end{table}
+
+Program mengirim perintah 0100, 0120, dan 0140. ECU membalas setiap perintah dengan \textit{bitmap} 32 bit yang menandai PID yang didukung pada rentang tersebut. Gambar~\ref{fig:obd-koneksi} memperlihatkan keluaran program, dan Tabel~\ref{tab:obd-bitmap} merangkum hasilnya. Bit terakhir \textit{bitmap} 0140 bernilai 0, sehingga ECU tidak mendukung PID 60 ke atas. Akibatnya, PID A4 (posisi gigi) tidak tersedia pada mobil ini.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{gambar/obd-koneksi-bitmap.jpeg}
+  \caption{Keluaran program pemindai: informasi koneksi ELM327, protokol mobil, dan \textit{bitmap} dukungan PID}
+  \label{fig:obd-koneksi}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Hasil pemindaian \textit{bitmap} dukungan PID mode 01}
+  \label{tab:obd-bitmap}
+  \small
+  \begin{tabular}{|c|c|c|c|c|}
+    \hline
+    \textbf{Perintah} & \textbf{Rentang PID} & \textbf{\textit{Bitmap} ECU 7E8} & \textbf{PID didukung} & \textbf{Latensi} \\
+    \hline
+    0100 & 01--20 & BE3EB813 & 17 & 226 ms \\
+    \hline
+    0120 & 21--40 & 8005A001 & 5 & 243 ms \\
+    \hline
+    0140 & 41--60 & 4ADC0000 & 8 & 232 ms \\
+    \hline
+    \multicolumn{3}{|r|}{\textbf{Total}} & \textbf{30} & \\
+    \hline
+  \end{tabular}
+\end{table}
+
+ECU menjawab 30 PID. Program membaca nilai setiap PID untuk memastikan ECU mengembalikan data, bukan sekadar menandai bit dukungan. Gambar~\ref{fig:obd-parameter} memperlihatkan daftar lengkapnya. Tabel~\ref{tab:obd-parameter} memuat sepuluh PID yang relevan bagi model. Dua puluh PID sisanya berisi data diagnostik, seperti suhu cairan pendingin (94~$^{\circ}$C), \textit{fuel trim}, dan status DTC (MIL mati, 0 DTC).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{gambar/obd-daftar-parameter.jpeg}
+  \caption{Daftar 30 PID yang dijawab ECU mobil uji beserta nilai dan latensinya}
+  \label{fig:obd-parameter}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{PID yang relevan bagi model, diukur saat mesin \textit{idle}}
+  \label{tab:obd-parameter}
+  \small
+  \begin{tabular}{|c|l|l|r|r|}
+    \hline
+    \textbf{PID} & \textbf{Kelompok} & \textbf{Parameter} & \textbf{Nilai} & \textbf{Latensi} \\
+    \hline
+    0C & Inti & Putaran mesin & 830,5 rpm & 99 ms \\
+    \hline
+    0D & Inti & Kecepatan kendaraan & 0 km/jam & 87 ms \\
+    \hline
+    11 & Inti & Posisi katup \textit{throttle} & 15,29\% & 104 ms \\
+    \hline
+    45 & Alternatif & Posisi \textit{throttle} relatif & 5,88\% & 60 ms \\
+    \hline
+    47 & Alternatif & Posisi \textit{throttle} absolut B & 15,29\% & 88 ms \\
+    \hline
+    49 & Alternatif & Posisi pedal akselerator D & 15,69\% & 128 ms \\
+    \hline
+    4A & Alternatif & Posisi pedal akselerator E & 31,76\% & 66 ms \\
+    \hline
+    4C & Alternatif & Aktuator \textit{throttle} terperintah & 7,45\% & 82 ms \\
+    \hline
+    04 & Kandidat & Beban mesin terhitung & 25,1\% & 91 ms \\
+    \hline
+    0B & Kandidat & Tekanan manifold masuk (MAP) & 30 kPa & 91 ms \\
+    \hline
+  \end{tabular}
+\end{table}
+
+Mobil uji mendukung PID 49. Sesuai rencana pada BAB III, PID 49 menggantikan PID 11 sebagai sumber fitur posisi \textit{throttle}, karena PID 49 mengukur injakan pedal pengemudi, sedangkan PID 11 mengukur bukaan katup yang juga diatur ECU. Saat pedal dilepas, PID 49 tetap bernilai 15,69\%, sedangkan pedal gas di simulator bernilai 0\%. Program mengoreksi nilai ini dengan Persamaan~\ref{eq:koreksi-pedal} agar rentangnya setara dengan simulator. Nilai PID 4A (31,76\%) kira-kira dua kali PID 49, yang menunjukkan bahwa keduanya berasal dari dua sensor pada pedal yang sama.
+
+Setelah pemindaian, program membaca PID 0D, 0C, dan 49 secara bergantian selama 6,02~s untuk mengukur laju cuplik. Program menambahkan akhiran \texttt{1} pada setiap perintah (\texttt{010D1}, \texttt{010C1}, \texttt{01491}) agar ELM327 berhenti menunggu setelah menerima satu jawaban ECU. Gambar~\ref{fig:obd-benchmark} memperlihatkan keluaran program, dan Tabel~\ref{tab:obd-benchmark} merangkum hasilnya.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{gambar/obd-analisis-benchmark.jpeg}
+  \caption{Keluaran program pemindai: analisis kesesuaian fitur dan pengukuran laju cuplik}
+  \label{fig:obd-benchmark}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Hasil pengukuran laju cuplik tiga PID inti}
+  \label{tab:obd-benchmark}
+  \small
+  \begin{tabular}{|p{5cm}|p{8.8cm}|}
+    \hline
+    \textbf{Aspek} & \textbf{Hasil} \\
+    \hline
+    Perintah per siklus & \texttt{010D1}, \texttt{010C1}, \texttt{01491} \\
+    \hline
+    Siklus valid & 62 dari 62 dalam 6,02~s \\
+    \hline
+    Waktu satu siklus (3 PID) & rata-rata 97,1 ms; tercepat 60,8 ms; terlama 172,3 ms \\
+    \hline
+    Laju cuplik $f_{s}$ & 10,3 Hz \\
+    \hline
+    Ukuran jendela $W = 3 f_{s}$ & 31 cuplikan \\
+    \hline
+    Pergeseran $S = 0{,}5 f_{s}$ & 5 cuplikan \\
+    \hline
+  \end{tabular}
+\end{table}
+
+Laju 10,3~Hz hampir sama dengan laju 10~Hz pada data simulator. Dengan laju ini, ukuran jendela 3~s setara dengan 31 cuplikan, dan jendela 30 cuplikan pada kedua percobaan awal hanya berbeda satu cuplikan. Berdasarkan hasil ini, peneliti menetapkan $f_{s} = 10$~Hz untuk data simulator dan data mobil, sehingga data simulator tidak perlu di-\textit{resample} dan ukuran jendela menjadi $W = 30$ cuplikan. Tabel~\ref{tab:obd-pemetaan} memetakan fitur model ke sumber datanya pada mobil uji.
+
+\begin{table}[H]
+  \centering
+  \caption{Pemetaan fitur model ke data mobil uji}
+  \label{tab:obd-pemetaan}
+  \small
+  \begin{tabular}{|p{3.3cm}|p{2.8cm}|p{2.4cm}|p{5cm}|}
+    \hline
+    \textbf{Fitur} & \textbf{Sumber} & \textbf{Status} & \textbf{Catatan} \\
+    \hline
+    Kecepatan & PID 0D & Tersedia & Resolusi 1 km/jam \\
+    \hline
+    Putaran mesin & PID 0C & Tersedia & Resolusi 0,25 rpm \\
+    \hline
+    Posisi \textit{throttle} & PID 49 & Tersedia & Menggantikan PID 11; dikoreksi dengan Persamaan~\ref{eq:koreksi-pedal} \\
+    \hline
+    Akselerasi longitudinal & Selisih PID 0D & Dapat dihitung & Diratakan dengan Persamaan~\ref{eq:moving-average} \\
+    \hline
+    Beban mesin & PID 04 & Opsional & Dipakai Muhamad Fadzil dkk. dan Rahayu \\
+    \hline
+    Tekanan manifold & PID 0B & Opsional & Naik saat pedal diinjak penuh, turun saat \textit{engine braking} \\
+    \hline
+    Posisi gigi & Tidak ada PID & Tidak tersedia & Hanya dapat diperkirakan dari rasio putaran mesin terhadap kecepatan \\
+    \hline
+    Pedal rem & Tidak ada PID & Tidak tersedia & Pengereman terbaca dari akselerasi negatif \\
+    \hline
+    Akselerasi lateral, laju yaw & Butuh IMU & Tidak tersedia & OBD-II standar tidak menyediakannya \\
+    \hline
+  \end{tabular}
+\end{table}
+
+Keempat fitur inti tersedia pada mobil uji. Posisi gigi (AUC 0,80 pada Tabel~\ref{tab:auc-fitur}) tidak tersedia sebagai PID, sehingga model final tidak memakainya. Pedal rem, akselerasi lateral, laju yaw, dan fitur kemudi juga tidak tersedia. Model percobaan 2 memakai sebelas fitur, termasuk fitur-fitur tersebut, sehingga peneliti tidak dapat menjalankannya pada data mobil. Model harus dilatih ulang dengan empat fitur inti.
+
+Hasil pemindaian ini memiliki empat batasan.
+\begin{enumerate}
+  \item Semua nilai dan laju cuplik diukur saat mesin \textit{idle} dan mobil diam. Beban jaringan CAN dan waktu respons ECU dapat berubah saat berkendara, sehingga peneliti perlu mengulang pengukuran sambil mengemudi.
+  \item Satu siklus terlama memakan 172,3 ms. Jika lonjakan seperti ini sering terjadi saat berkendara, laju efektif turun di bawah 10~Hz. Program mencatat stempel waktu setiap jawaban dan melewati detak yang datanya lebih tua dari 0,6~s.
+  \item Resolusi kecepatan 1 km/jam membuat akselerasi hasil selisih kecepatan bergerigi. Perataan pada Persamaan~\ref{eq:moving-average} dan pembulatan kecepatan simulator ke km/jam bulat menyamakan perlakuan kedua sumber data.
+  \item Protokol mobil uji adalah CAN, sehingga ELM327 dapat menerima hingga enam PID dalam satu permintaan. Cara ini belum diuji dan dapat menaikkan laju cuplik sekaligus membuat ketiga fitur diukur pada waktu yang hampir sama.
+\end{enumerate}
 
 \subsection{Keterbatasan Hasil Pendahuluan}
 Hasil percobaan 2 belum dapat dijadikan ukuran kemampuan generalisasi model, karena tiga alasan berikut.
@@ -158,4 +333,4 @@ Hasil percobaan 2 belum dapat dijadikan ukuran kemampuan generalisasi model, kar
   \item Data ugal-ugalan memuat satu lonjakan akselerasi longitudinal sebesar $-18{,}9$~m/s$^{2}$ yang kemungkinan besar berasal dari tabrakan. Nilai ini sudah terpotong oleh batas $\pm 15$~m/s$^{2}$, tetapi kejadian tabrakan seharusnya tidak masuk ke dataset.
 \end{enumerate}
 
-Langkah berikutnya adalah merekam tiga sampai lima sesi per kelas dari peneliti dan dua sampai tiga pengemudi lain, dengan rute yang berbeda serta kendaraan dan mode transmisi yang sama. Setelah itu, satu sesi utuh per kelas disisihkan sebagai data uji. Sebelum pelatihan ulang, peneliti memeriksa PID yang didukung mobil uji dan mengukur laju cuplik ELM327. Model kemudian dilatih ulang dengan fitur inti pada laju cuplik tersebut memakai beberapa \textit{seed}, diuji secara \textit{real-time} di BeamNG, lalu diuji pada mobil di area tertutup.
+Langkah berikutnya adalah merekam tiga sampai lima sesi per kelas dari peneliti dan dua sampai tiga pengemudi lain, dengan rute yang berbeda serta kendaraan dan mode transmisi yang sama. Setelah itu, satu sesi utuh per kelas disisihkan sebagai data uji. Pemindaian pada Subbab~\ref{subsec:hasil-obd} sudah memastikan bahwa mobil uji menyediakan keempat fitur inti pada laju sekitar 10~Hz. Peneliti kemudian melatih ulang model dengan keempat fitur tersebut pada 10~Hz memakai beberapa \textit{seed}, mengulang pengukuran laju cuplik sambil berkendara, menguji model secara \textit{real-time} di BeamNG, lalu mengujinya pada mobil di area tertutup.

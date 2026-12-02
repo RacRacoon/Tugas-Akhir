@@ -14,3 +14,5 @@ build/
 *.toc
 _backup_*/
 .vscode/
+/main.pdf
+/main-blx.bib

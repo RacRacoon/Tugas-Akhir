@@ -13,7 +13,7 @@ Untuk merealisasikan sistem deteksi gaya berkendara berbahaya (ugal-ugalan) yang
 \begin{enumerate}[label=\arabic*)]
   \item \textbf{Komputer Simulator}: PC spesifikasi tinggi yang menjalankan simulator BeamNG.drive, program perekam telemetri, proses pelatihan model, dan program klasifikasi \textit{real-time}.
   \item \textbf{\textit{Driving Simulator}}: Rangkaian set kemudi fisik (\textit{steering wheel}) dan pedal (\textit{throttle}, \textit{brake}) yang berfungsi sebagai perangkat masukan mekanis bagi pengemudi untuk mengendalikan kendaraan di dalam simulator secara realistis.
-  \item \textbf{Adaptor ELM327 WiFi}: Adaptor yang dipasang pada port OBD-II mobil uji dan mengirim data kendaraan ke laptop melalui jaringan WiFi.
+  \item \textbf{Adaptor ELM327 Bluetooth}: Adaptor yang dipasang pada port OBD-II mobil uji dan mengirim data kendaraan ke laptop melalui Bluetooth Classic.
   \item \textbf{Mobil Uji}: Satu mobil penumpang dengan port OBD-II dan jenis transmisi yang sama dengan kendaraan di simulator.
   \item \textbf{Laptop}: Laptop yang menjalankan program klasifikasi di dalam mobil saat pengujian.
 \end{enumerate}
@@ -23,7 +23,7 @@ Untuk merealisasikan sistem deteksi gaya berkendara berbahaya (ugal-ugalan) yang
   \item \textbf{Sistem Operasi}: Windows 11 untuk menjalankan BeamNG.drive dan program Python secara bersamaan.
   \item \textbf{Perangkat Lunak Simulasi}: BeamNG.drive versi 0.39 sebagai simulator \textit{high-fidelity} dengan mesin fisika \textit{soft-body} yang menghasilkan dinamika kendaraan dan data telemetri.
   \item \textbf{Protokol Telemetri Simulator}: OutGauge dan MotionSim, yaitu protokol UDP bawaan BeamNG.drive yang mengirim data kendaraan ke program Python melalui alamat \textit{localhost}.
-  \item \textbf{Koneksi OBD-II}: Koneksi TCP dari program Python ke adaptor ELM327 melalui WiFi untuk mengirim permintaan PID dan menerima jawabannya.
+  \item \textbf{Koneksi OBD-II}: Koneksi Bluetooth RFCOMM dari program Python ke adaptor ELM327 untuk mengirim permintaan PID dan menerima jawabannya.
   \item \textbf{Bahasa Pemrograman}: Python 3.11.
   \item \textbf{Pustaka dan Kerangka Kerja (\textit{Library \& Framework})}:
   \begin{enumerate}[label=\alph*), nosep, leftmargin=1.5em]
@@ -88,7 +88,7 @@ Pada tahap ini ditentukan parameter yang menjadi masukan model. Parameter dipili
     \hline
     2 & Putaran mesin & OutGauge (\textit{rpm}) & mode 01, PID 0C & rpm \\
     \hline
-    3 & Posisi \textit{throttle} & OutGauge (\textit{throttle}) & mode 01, PID 11 & \% \\
+    3 & Posisi \textit{throttle} & OutGauge (\textit{throttle}) & mode 01, PID 49 & \% \\
     \hline
     4 & Akselerasi longitudinal & selisih kecepatan & selisih kecepatan & m/s$^{2}$ \\
     \hline
@@ -97,7 +97,16 @@ Pada tahap ini ditentukan parameter yang menjadi masukan model. Parameter dipili
 
 Akselerasi longitudinal dihitung dari selisih kecepatan dengan cara yang sama pada simulator dan mobil, lalu diratakan dengan Persamaan~\ref{eq:moving-average}. Kecepatan dari simulator dibulatkan ke km/jam bulat sebelum akselerasi dihitung, agar resolusinya sama dengan kecepatan dari OBD-II. Akselerasi dari MotionSim tidak menjadi masukan model. Nilai tersebut dipakai untuk memeriksa apakah akselerasi hasil selisih kecepatan mengikuti akselerasi yang dihitung mesin fisika simulator. Pengujian awal terhadap paket MotionSim menunjukkan bahwa akselerasi dinyatakan dalam sistem koordinat kendaraan. Komponen sumbu Y bernilai positif saat pedal gas ditekan dan negatif saat pengereman.
 
-Sebelum pengambilan data mobil, program meminta PID 00, 20, dan 40 pada mode 01 untuk mengetahui PID yang didukung mobil uji. Jika mobil mendukung PID posisi pedal akselerator (PID 49), PID tersebut menggantikan PID 11 karena lebih setara dengan kedalaman pedal gas di simulator. Jika mobil juga menyediakan posisi gigi atau kedalaman pedal rem, besaran tersebut dapat ditambahkan sebagai fitur pada simulator dan mobil, lalu model dilatih ulang.
+Peneliti memindai PID yang didukung mobil uji dengan meminta PID 00, 20, dan 40 pada mode 01. Subbab~\ref{subsec:hasil-obd} memuat hasil lengkapnya. Mobil uji mendukung PID 49 (posisi pedal akselerator D), sehingga fitur posisi \textit{throttle} memakai PID 49. PID 11 mengukur bukaan katup \textit{throttle} yang juga diatur ECU, sedangkan PID 49 mengukur injakan pedal pengemudi dan lebih setara dengan kedalaman pedal gas di simulator.
+
+Saat pedal dilepas, PID 49 pada mobil uji bernilai 15,69\%, sedangkan pedal gas di simulator bernilai 0\%. Program mengoreksi nilai PID 49 dengan
+\begin{equation}
+  \theta = \frac{P - P_{\min}}{P_{\max} - P_{\min}} \times 100\%
+  \label{eq:koreksi-pedal}
+\end{equation}
+dengan $P$ adalah nilai PID 49, $P_{\min} = 15{,}69\%$ adalah nilai saat pedal dilepas, dan $P_{\max}$ adalah nilai saat pedal diinjak penuh. Peneliti mengukur $P_{\max}$ dengan menginjak pedal penuh saat kunci kontak ON dan mesin mati. Nilai $\theta$ dibatasi pada rentang 0--100\%.
+
+Pemindaian juga menunjukkan bahwa mobil uji tidak menyediakan posisi gigi (PID A4) maupun kedalaman pedal rem. Model final memakai empat fitur inti tanpa fitur tambahan.
 
 \subsection{Pengambilan Dataset Telemetri}
 Data latih diekstrak dari simulator melalui protokol OutGauge (port 4444) dan MotionSim (port 4123) pada alamat \textit{localhost}. Program perekam Python membuka dua \textit{socket} UDP dan menyimpan paket terbaru dari setiap protokol. Paket MotionSim divalidasi dengan memeriksa penanda \texttt{"BNG1"} dan panjang paket 88 \textit{byte}. Pada setiap detak jam 10~Hz, program menggabungkan paket terbaru dari kedua protokol lalu menulis satu baris ke berkas \texttt{.csv}. Jika paket dari salah satu protokol lebih tua dari 0,5~s, baris tersebut dilewati agar tidak ada baris yang memuat data basi.
@@ -116,7 +125,7 @@ Data mentah yang terkumpul kemudian memasuki tahap ekstraksi fitur dan \textit{p
     \item \textbf{Validasi skema dan pembersihan data:} Setiap berkas diperiksa kelengkapan kolomnya. Baris yang mengandung nilai kosong atau tidak hingga dihapus.
     \item \textbf{Penyaringan netral:} Baris dengan kecepatan di bawah 15 km/jam dibuang dari kedua kelas, karena kendaraan yang diam atau hampir diam tidak memperlihatkan gaya mengemudi. Tidak ada filter yang hanya diterapkan pada satu kelas. Pada percobaan awal, kelas normal disaring dengan batas RPM, kedalaman pedal gas, dan kecepatan. Filter tersebut dihapus karena membuat model dapat membedakan kelas hanya dengan mengenali batas filter, seperti yang dijelaskan pada BAB II.
     \item \textbf{Segmentasi:} Rekaman dipotong menjadi segmen-segmen yang barisnya berurutan. Segmen baru dimulai jika ada baris yang dibuang, waktu mundur, atau selisih waktu antarbaris melebihi 1~s. Setiap segmen hanya berisi satu kelas.
-    \item \textbf{\textit{Resampling}:} Data simulator di dalam setiap segmen di-\textit{resample} dari 10~Hz ke laju cuplik mobil $f_{s}$ yang diukur pada Subbab~\ref{subsec:uji-mobil}.
+    \item \textbf{Penetapan laju cuplik:} Pembacaan PID 0D, 0C, dan 49 pada mobil uji mencapai 10,3~Hz (Subbab~\ref{subsec:hasil-obd}). Penelitian ini menetapkan $f_{s} = 10$~Hz untuk data simulator dan data mobil, sehingga data simulator yang direkam pada 10~Hz tidak perlu di-\textit{resample}. Data mobil disusun ke dalam detak 10~Hz memakai stempel waktu setiap jawaban PID.
     \item \textbf{Perhitungan akselerasi:} Kecepatan dibulatkan ke km/jam bulat, lalu akselerasi longitudinal dihitung dari selisih kecepatan dan diratakan dengan Persamaan~\ref{eq:moving-average}. Beberapa baris pertama setiap segmen tidak memiliki nilai rata-rata lengkap dan dibuang.
     \item \textbf{Pemotongan nilai ekstrem:} Nilai akselerasi longitudinal dipotong pada $\pm 15$~m/s$^{2}$.
     \item \textbf{Pembagian dataset per blok:} Setiap segmen dipotong menjadi blok berdurasi sekitar 20~s. Blok dari setiap kelas diacak lalu dibagi menjadi 70\% data latih, 15\% data validasi, dan 15\% data uji. Pembagian per blok dan per kelas mencegah kebocoran data antarjendela yang tumpang tindih sekaligus menjaga proporsi kelas.
@@ -126,7 +135,7 @@ Data mentah yang terkumpul kemudian memasuki tahap ekstraksi fitur dan \textit{p
 Daftar fitur, laju cuplik, ukuran jendela, ukuran perataan, dan batas pemotongan disimpan dalam satu berkas konfigurasi bersama parameter normalisasi. Program klasifikasi di simulator dan di mobil membaca berkas yang sama, sehingga urutan dan perlakuan fitur pada saat inferensi selalu sama dengan saat pelatihan.
 
 \subsection{Pembuatan Algoritma CNN-BiLSTM dengan PReLU}
-Tahap ini merancang model yang menerima satu jendela telemetri berukuran $W \times 4$ dan menghasilkan probabilitas bahwa jendela tersebut berasal dari perilaku ugal-ugalan. Model memakai arsitektur hibrida. Blok konvolusi mengekstrak pola lokal pendek, lalu lapisan BiLSTM dan LSTM merangkum urutan pola tersebut sepanjang jendela. Tabel~\ref{tab:arsitektur} merinci setiap lapisan. Sebagai contoh, jika $f_{s} = 5$~Hz, maka $W = 15$ dan keluaran \textit{max pooling} berisi 7 langkah.
+Tahap ini merancang model yang menerima satu jendela telemetri berukuran $W \times 4$ dan menghasilkan probabilitas bahwa jendela tersebut berasal dari perilaku ugal-ugalan. Model memakai arsitektur hibrida. Blok konvolusi mengekstrak pola lokal pendek, lalu lapisan BiLSTM dan LSTM merangkum urutan pola tersebut sepanjang jendela. Tabel~\ref{tab:arsitektur} merinci setiap lapisan. Pada $f_{s} = 10$~Hz, ukuran jendela $W = 30$ dan keluaran \textit{max pooling} berisi 15 langkah.
 
 \begin{table}[H]
   \centering
@@ -272,12 +281,12 @@ dengan $T_{\mathrm{pra}}$ adalah waktu normalisasi dan pembentukan jendela, dan 
 
 \subsection{\textit{Testing} pada Mobil melalui OBD-II}
 \label{subsec:uji-mobil}
-Tahap ini menguji model pada mobil nyata. Adaptor ELM327 dipasang pada port OBD-II mobil uji. Laptop terhubung ke jaringan WiFi adaptor, lalu program Python membuka koneksi TCP ke adaptor tersebut. Program klasifikasi bekerja dengan langkah berikut.
+Tahap ini menguji model pada mobil nyata. Adaptor ELM327 dipasang pada port OBD-II mobil uji. Peneliti memasangkan (\textit{pairing}) laptop dengan adaptor melalui Bluetooth, lalu program Python membuka koneksi RFCOMM ke adaptor tersebut. Program klasifikasi bekerja dengan langkah berikut.
 \begin{enumerate}
   \item Program menginisialisasi ELM327 dan meminta PID 00, 20, dan 40 pada mode 01 untuk mengetahui PID yang didukung mobil uji.
-  \item Program membaca PID 0D, 0C, dan 11 secara berulang selama beberapa menit untuk mengukur laju cuplik yang tercapai. Laju ini menjadi $f_{s}$ untuk \textit{resampling} data simulator dan untuk pelatihan model final.
-  \item Saat pengujian, program meminta ketiga PID secara berurutan. Satu putaran permintaan menjadi satu cuplikan, dan waktu tiba setiap jawaban dicatat.
-  \item Program menghitung akselerasi dengan Persamaan~\ref{eq:moving-average}, memotong nilai ekstrem, menormalisasi data memakai parameter dari data latih, lalu mengisi \textit{buffer} berukuran $W$.
+  \item Program membaca PID 0D, 0C, dan 49 secara bergantian dengan akhiran \texttt{1} (\texttt{010D1}, \texttt{010C1}, \texttt{01491}) agar ELM327 berhenti menunggu setelah menerima satu jawaban ECU. Pemindaian awal saat mesin \textit{idle} mencapai 10,3~Hz dengan waktu satu siklus rata-rata 97,1 ms. Peneliti mengulang pengukuran ini sambil berkendara untuk memastikan laju tetap di atas 10~Hz.
+  \item Saat pengujian, program meminta ketiga PID secara berurutan dan mencatat waktu tiba setiap jawaban. Pada setiap detak 10~Hz, program mengambil nilai terbaru dari ketiga PID. Jika salah satu nilai lebih tua dari 0,6~s, program melewati detak tersebut.
+  \item Program mengoreksi PID 49 dengan Persamaan~\ref{eq:koreksi-pedal}, menghitung akselerasi dengan Persamaan~\ref{eq:moving-average}, memotong nilai ekstrem, menormalisasi data memakai parameter dari data latih, lalu mengisi \textit{buffer} berukuran $W$.
   \item Prediksi, perataan probabilitas, dan keputusan histeresis memakai cara yang sama dengan pengujian di BeamNG.
 \end{enumerate}
 
