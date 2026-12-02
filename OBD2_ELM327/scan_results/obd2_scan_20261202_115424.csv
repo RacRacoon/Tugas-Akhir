@@ -1,0 +1,31 @@
+pid_hex,command,category,sim_feature,name_id,name_en,status,value,unit,raw_bytes_hex,ecus,latency_ms,notes
+0x01,0101,DIAGNOSTIC,,Status Monitor & Jumlah DTC,Monitor Status Since DTCs Cleared,OK,"MIL=OFF, DTC=0",status,00 07 E0 00,7E8,233.31,
+0x03,0103,DIAGNOSTIC,,Status Sistem Bahan Bakar,Fuel System Status,OK,Closed loop (sensor O2),status,02 00,7E8,94.22,
+0x04,0104,CANDIDATE,,Beban Mesin Terhitung,Calculated Engine Load,OK,25.1,%,40,7E8,90.86,Dipakai pada riset Muhamad Fadzil dkk. & Rahayu (Tinjauan Pustaka Bab 2)
+0x05,0105,DIAGNOSTIC,,Suhu Cairan Pendingin Mesin,Engine Coolant Temperature,OK,94,°C,86,7E8,101.86,Dipakai pada riset Rahayu (2021) untuk pemantauan kondisi mesin
+0x06,0106,DIAGNOSTIC,,Short Term Fuel Trim — Bank 1,Short Term Fuel Trim (Bank 1),OK,-2.34,%,7D,7E8,82.29,
+0x07,0107,DIAGNOSTIC,,Long Term Fuel Trim — Bank 1,Long Term Fuel Trim (Bank 1),OK,5.47,%,87,7E8,91.67,
+0x0B,010B,CANDIDATE,,Tekanan Manifold Masuk (MAP),Intake Manifold Absolute Pressure,OK,30,kPa,1E,7E8,90.67,Naik tajam saat pedal gas diinjak penuh (WOT) dan turun saat engine braking
+0x0C,010C,CORE,rpm,Putaran Mesin (RPM),Engine Speed (RPM),OK,830.5,rpm,0C FA,7E8,98.57,"Fitur Inti #2 Proposal TA (resolusi 0,25 RPM; pembeda terkuat di Percobaan 2 AUC=0,93)"
+0x0D,010D,CORE,speed_kmh,Kecepatan Kendaraan,Vehicle Speed,OK,0,km/h,00,7E8,87.28,Fitur Inti #1 Proposal TA (resolusi 1 km/jam bulat; dipakai juga menghitung accel_ms2)
+0x0E,010E,DIAGNOSTIC,,Sudut Pengapian (Timing Advance),Timing Advance,OK,0.5,° BTDC,81,7E8,94.89,
+0x0F,010F,DIAGNOSTIC,,Suhu Udara Masuk (IAT),Intake Air Temperature,OK,64,°C,68,7E8,98.99,
+0x11,0111,CORE,throttle,Posisi Katup Throttle,Throttle Position,OK,15.29,%,27,7E8,103.53,Fitur Inti #3 Proposal TA (bukaan katup throttle; diganti PID 49 bila mobil mendukung)
+0x13,0113,DIAGNOSTIC,,PID Standar/Vendor 0x13,Standard/OEM PID 0x13,OK,03,raw_hex,03,7E8,69.79,Terdeteksi pada ECU; lihat SAE J1979 untuk formula spesifik
+0x14,0114,DIAGNOSTIC,,PID Standar/Vendor 0x14,Standard/OEM PID 0x14,OK,61 7B,raw_hex,61 7B,7E8,91.13,Terdeteksi pada ECU; lihat SAE J1979 untuk formula spesifik
+0x15,0115,DIAGNOSTIC,,PID Standar/Vendor 0x15,Standard/OEM PID 0x15,OK,91 FF,raw_hex,91 FF,7E8,81.04,Terdeteksi pada ECU; lihat SAE J1979 untuk formula spesifik
+0x1C,011C,DIAGNOSTIC,,Standar OBD Kendaraan,OBD Standards This Vehicle Conforms To,OK,EOBD (Eropa),standar,06,7E8,81.25,
+0x1F,011F,DIAGNOSTIC,,Waktu Sejak Mesin Menyala,Run Time Since Engine Start,OK,128,s,00 80,7E8,81.17,
+0x21,0121,DIAGNOSTIC,,Jarak Tempuh dengan MIL Menyala,Distance Traveled with MIL On,OK,0,km,00 00,7E8,68.44,
+0x2E,012E,DIAGNOSTIC,,PID Standar/Vendor 0x2E,Standard/OEM PID 0x2E,OK,00,raw_hex,00,7E8,93.9,Terdeteksi pada ECU; lihat SAE J1979 untuk formula spesifik
+0x30,0130,DIAGNOSTIC,,PID Standar/Vendor 0x30,Standard/OEM PID 0x30,OK,FF,raw_hex,FF,7E8,70.18,Terdeteksi pada ECU; lihat SAE J1979 untuk formula spesifik
+0x31,0131,DIAGNOSTIC,,Jarak Sejak DTC Dihapus,Distance Traveled Since Codes Cleared,OK,18092,km,46 AC,7E8,71.82,
+0x33,0133,DIAGNOSTIC,,Tekanan Barometrik Absolut,Absolute Barometric Pressure,OK,101,kPa,65,7E8,62.75,
+0x42,0142,DIAGNOSTIC,,Tegangan Modul Kontrol (ECU),Control Module Voltage,OK,13.98,V,36 9C,7E8,83.29,
+0x45,0145,CORE_ALT,throttle,Posisi Throttle Relatif,Relative Throttle Position,OK,5.88,%,0F,7E8,60.04,Posisi katup throttle relatif terhadap titik idle
+0x47,0147,CORE_ALT,throttle,Posisi Throttle Absolut B,Absolute Throttle Position B,OK,15.29,%,27,7E8,87.65,Sensor kedua katup throttle
+0x49,0149,CORE_ALT,throttle,Posisi Pedal Akselerator D,Accelerator Pedal Position D,OK,15.69,%,28,7E8,128.1,Prioritas utama pengganti PID 11 sesuai Proposal Subbab 3.3.2 (kedalaman injakan pedal gas)
+0x4A,014A,CORE_ALT,throttle,Posisi Pedal Akselerator E,Accelerator Pedal Position E,OK,31.76,%,51,7E8,65.9,Sensor kedua posisi pedal akselerator (umum pada sistem drive-by-wire)
+0x4C,014C,CORE_ALT,throttle,Aktuator Throttle Terperintah,Commanded Throttle Actuator,OK,7.45,%,13,7E8,81.67,Perintah bukaan throttle dari ECU
+0x4D,014D,DIAGNOSTIC,,PID Standar/Vendor 0x4D,Standard/OEM PID 0x4D,OK,00 00,raw_hex,00 00,7E8,78.03,Terdeteksi pada ECU; lihat SAE J1979 untuk formula spesifik
+0x4E,014E,DIAGNOSTIC,,PID Standar/Vendor 0x4E,Standard/OEM PID 0x4E,OK,FF FF,raw_hex,FF FF,7E8,74.05,Terdeteksi pada ECU; lihat SAE J1979 untuk formula spesifik

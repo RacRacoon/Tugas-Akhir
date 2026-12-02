@@ -1,0 +1,441 @@
+"""
+obd2_live_classifier.py
+Pembacaan OBD-II ELM327 secara terus-menerus + klasifikasi gaya berkendara real-time.
+
+Alur:
+  1. Thread POLLER membaca PID inti (0D kecepatan, 0C RPM, 49/5A/11 throttle,
+     opsional 04 beban mesin & A4 gigi) secepat mungkin lewat Bluetooth dan
+     menyimpan nilai terakhir beserta waktunya.
+  2. Thread UTAMA mencuplik nilai terakhir itu pada laju TETAP (`--rate`, default
+     10 Hz = sama dengan RATE_HZ data simulator saat training), membentuk satu
+     baris fitur, menyimpannya ke CSV, dan mengisi sliding window model.
+  3. Bila model tersedia DAN semua fiturnya bisa dihasilkan dari OBD, window
+     diprediksi tiap `--predict-every` tick, skor dihaluskan (moving average)
+     lalu diberi histeresis NORMAL <-> RACING (sama seperti
+     Driving_Style_Classification/telemetry.py).
+  4. Bila fitur model tidak tersedia di OBD (mis. model 11 fitur BeamNG yang butuh
+     accel_lat, yaw_rate, steering), program tetap jalan dalam MODE LOG SAJA:
+     data mobil asli direkam ke CSV untuk validasi / retraining model 4 fitur.
+
+Fitur yang bisa dihasilkan dari OBD:
+  speed_kmh   PID 0D
+  rpm         PID 0C
+  throttle    PID 49 -> 5A -> 11 (urutan prioritas, dicek otomatis)
+  accel_ms2   selisih kecepatan PID 0D / dt, rata-rata bergerak m=3 (Pers. 2.3 Proposal)
+  engine_load PID 04  (opsional, hanya dibaca bila diminta model atau --extra-pids)
+  gear        PID A4  (opsional, hanya bila ECU mendukung)
+
+Contoh:
+  python OBD2_ELM327/obd2_live_classifier.py --port COM4
+  python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:68:98:8B --label normal
+  python OBD2_ELM327/obd2_live_classifier.py --mock --no-model        # uji tanpa mobil & tanpa TF
+  python OBD2_ELM327/obd2_live_classifier.py --port COM4 --features speed_kmh,rpm,throttle,accel_ms2
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import os
+import sys
+import threading
+import time
+from collections import deque
+from datetime import datetime
+from typing import Dict, List, Optional, Tuple
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+from elm327_bluetooth import ELM327Session, discover_windows_endpoints  # noqa: E402
+from obd2_pid_scanner import build_transport_from_args, print_discovered_endpoints  # noqa: E402
+from pid_catalog import decode_pid_value, parse_mode01_frames  # noqa: E402
+
+MODELS_DIR = os.path.normpath(os.path.join(_HERE, "..", "Models"))
+LOG_DIR = os.path.join(_HERE, "drive_logs")
+
+# Fitur -> PID sumber. accel_ms2 diturunkan dari speed_kmh.
+FEATURE_PID = {"speed_kmh": 0x0D, "rpm": 0x0C, "engine_load": 0x04, "gear": 0xA4}
+THROTTLE_CANDIDATES = (0x49, 0x5A, 0x11)
+OBD_FEATURES = ("speed_kmh", "rpm", "throttle", "accel_ms2", "engine_load", "gear")
+
+ACCEL_MA_LEN = 3        # m = 3 (Tabel 3.3 Proposal TA)
+ACCEL_CLIP = 15.0       # m/s^2, sama dengan CLIP_SPECS training
+QUERY_TIMEOUT_S = 1.2
+MAX_FAILS_BEFORE_RECONNECT = 25
+
+
+# ==============================================================================
+# POLLER: baca PID terus-menerus di thread terpisah
+# ==============================================================================
+class OBDPoller(threading.Thread):
+    def __init__(self, session: ELM327Session, pid_map: Dict[str, int], fast_suffix: bool) -> None:
+        super().__init__(daemon=True, name="OBDPoller")
+        self.session = session
+        self.pid_map = pid_map                # nama fitur -> PID
+        self.fast_suffix = fast_suffix
+        self.lock = threading.Lock()
+        self.latest: Dict[str, Tuple[float, float]] = {}  # nama -> (nilai, waktu perf_counter)
+        self.stop_event = threading.Event()
+        self.cycles = 0
+        self.cycle_hz = 0.0
+        self.consecutive_fails = 0
+        self.status = "OK"
+
+        self._prev_speed: Optional[Tuple[float, float]] = None   # (m/s, t)
+        self._accel_ma: deque = deque(maxlen=ACCEL_MA_LEN)
+
+    def snapshot(self) -> Dict[str, Tuple[float, float]]:
+        with self.lock:
+            return dict(self.latest)
+
+    def _read_pid(self, pid: int) -> Optional[float]:
+        cmd = f"01{pid:02X}" + ("1" if self.fast_suffix else "")
+        raw, _ = self.session.query_raw(cmd, timeout_s=QUERY_TIMEOUT_S)
+        frames = parse_mode01_frames(raw, pid)
+        if not frames:
+            return None
+        val, _ = decode_pid_value(pid, frames[0][1])
+        return float(val) if isinstance(val, (int, float)) else None
+
+    def _update_accel(self, speed_kmh: float, t: float) -> None:
+        v = speed_kmh / 3.6
+        if self._prev_speed is not None:
+            dt = t - self._prev_speed[1]
+            if dt > 1e-3:
+                self._accel_ma.append((v - self._prev_speed[0]) / dt)
+        self._prev_speed = (v, t)
+        a = sum(self._accel_ma) / len(self._accel_ma) if self._accel_ma else 0.0
+        a = max(-ACCEL_CLIP, min(ACCEL_CLIP, a))
+        with self.lock:
+            self.latest["accel_ms2"] = (a, t)
+
+    def _reconnect(self) -> None:
+        self.status = "RECONNECT"
+        while not self.stop_event.is_set():
+            try:
+                try:
+                    self.session.close()
+                except Exception:
+                    pass
+                self.session.initialize()
+                self.session.set_headers(False)
+                self._prev_speed = None
+                self._accel_ma.clear()
+                self.consecutive_fails = 0
+                self.status = "OK"
+                return
+            except Exception as exc:
+                self.status = f"RECONNECT GAGAL ({exc.__class__.__name__}), coba lagi..."
+                self.stop_event.wait(2.0)
+
+    def run(self) -> None:
+        last = time.perf_counter()
+        while not self.stop_event.is_set():
+            ok_cycle = True
+            for name, pid in self.pid_map.items():
+                try:
+                    val = self._read_pid(pid)
+                except Exception:
+                    val = None
+                t = time.perf_counter()
+                if val is None:
+                    ok_cycle = False
+                    continue
+                with self.lock:
+                    self.latest[name] = (val, t)
+                if name == "speed_kmh":
+                    self._update_accel(val, t)
+
+            self.consecutive_fails = 0 if ok_cycle else self.consecutive_fails + 1
+            if self.consecutive_fails >= MAX_FAILS_BEFORE_RECONNECT:
+                self._reconnect()
+
+            now = time.perf_counter()
+            self.cycles += 1
+            inst = 1.0 / max(1e-3, now - last)
+            self.cycle_hz = inst if self.cycle_hz == 0 else 0.9 * self.cycle_hz + 0.1 * inst
+            last = now
+
+
+# ==============================================================================
+# DETEKSI PID & SUFFIX
+# ==============================================================================
+def probe_pid(session: ELM327Session, pid: int) -> bool:
+    raw, _ = session.query_raw(f"01{pid:02X}", timeout_s=2.0)
+    frames = parse_mode01_frames(raw, pid)
+    if not frames:
+        return False
+    val, _ = decode_pid_value(pid, frames[0][1])
+    return isinstance(val, (int, float))
+
+
+def choose_throttle_pid(session: ELM327Session, forced: Optional[str]) -> Optional[int]:
+    if forced:
+        pid = int(forced, 16)
+        return pid if probe_pid(session, pid) else None
+    for pid in THROTTLE_CANDIDATES:
+        if probe_pid(session, pid):
+            return pid
+    return None
+
+
+def test_fast_suffix(session: ELM327Session) -> bool:
+    raw, _ = session.query_raw("010D1", timeout_s=1.5)
+    return len(parse_mode01_frames(raw, 0x0D)) > 0
+
+
+# ==============================================================================
+# MODEL (TensorFlow di-import lazy agar mode log tetap jalan tanpa TF)
+# ==============================================================================
+class StyleClassifier:
+    def __init__(self, model_dir: str, features_override: Optional[List[str]],
+                 smoothing: int, thr_racing: float, thr_normal: float) -> None:
+        os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
+        import joblib
+        import numpy as np
+        import tensorflow as tf
+
+        self.np = np
+        self.tf = tf
+        self.model = tf.keras.models.load_model(os.path.join(model_dir, "driver_style_model.h5"), compile=False)
+        self.scaler = joblib.load(os.path.join(model_dir, "scaler.bin"))
+
+        cfg_path = os.path.join(model_dir, "features.json")
+        cfg = {}
+        if os.path.exists(cfg_path):
+            with open(cfg_path) as f:
+                cfg = json.load(f)
+        self.features: List[str] = features_override or cfg.get("features", [])
+        if not self.features:
+            raise ValueError(
+                f"Daftar fitur model tidak diketahui: {cfg_path} tidak ada. "
+                "Jalankan ulang training.py (menulis features.json) atau beri --features."
+            )
+        self.window = int(self.model.input_shape[1])
+        n_feat = int(self.model.input_shape[2])
+        if n_feat != len(self.features):
+            raise ValueError(f"Model butuh {n_feat} fitur, tapi daftar fitur berisi {len(self.features)}: {self.features}")
+
+        clip = cfg.get("clip_specs", {})
+        self.clip_idx = {self.features.index(c): lim for c, lim in clip.items() if c in self.features}
+        self.buffer: deque = deque(maxlen=self.window)
+        self.history: deque = deque(maxlen=smoothing)
+        self.thr_racing, self.thr_normal = thr_racing, thr_normal
+        self.style = "NORMAL"
+        self.classes = None
+        enc_path = os.path.join(model_dir, "label_encoder.bin")
+        if os.path.exists(enc_path):
+            self.classes = list(joblib.load(enc_path).classes_)
+
+    def push(self, row: Dict[str, float]) -> None:
+        vals = [float(row[name]) for name in self.features]
+        for idx, lim in self.clip_idx.items():
+            vals[idx] = max(-lim, min(lim, vals[idx]))
+        self.buffer.append(vals)
+
+    @property
+    def ready(self) -> bool:
+        return len(self.buffer) >= self.window
+
+    def predict(self) -> Tuple[float, float, str]:
+        np = self.np
+        arr = np.asarray(self.buffer, dtype=np.float32)
+        x = self.scaler.transform(arr).reshape(1, self.window, len(self.features)).astype(np.float32)
+        raw = float(self.model(x, training=False).numpy()[0][0])
+        self.history.append(raw)
+        smoothed = float(np.mean(self.history))
+        if self.style == "NORMAL" and smoothed > self.thr_racing:
+            self.style = "RACING"
+        elif self.style == "RACING" and smoothed < self.thr_normal:
+            self.style = "NORMAL"
+        return raw, smoothed, self.style
+
+
+# ==============================================================================
+# MAIN
+# ==============================================================================
+def parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="Pembacaan OBD-II terus-menerus + klasifikasi gaya berkendara real-time.")
+    g = p.add_argument_group("Koneksi (sama dengan obd2_pid_scanner.py)")
+    g.add_argument("--list", action="store_true", help="Tampilkan COM port & perangkat Bluetooth lalu keluar.")
+    g.add_argument("--port", type=str, help="Virtual COM Port Bluetooth (contoh: COM4).")
+    g.add_argument("--baud", type=int, default=None)
+    g.add_argument("--bt-mac", type=str, help="MAC Bluetooth ELM327 (RFCOMM langsung).")
+    g.add_argument("--bt-channel", type=int, default=None)
+    g.add_argument("--ble", nargs="?", const="AUTO", default=None)
+    g.add_argument("--tcp", type=str, default=None)
+    g.add_argument("--mock", action="store_true", help="Simulator ECU (tanpa mobil).")
+
+    s = p.add_argument_group("Sampling & model")
+    s.add_argument("--rate", type=float, default=10.0, help="Laju cuplik tetap (Hz). HARUS sama dengan laju data training (default 10).")
+    s.add_argument("--stale", type=float, default=0.6, help="Batas umur nilai PID (detik) sebelum dianggap basi.")
+    s.add_argument("--throttle-pid", type=str, default=None, help="Paksa PID throttle (hex, mis. 49 / 5A / 11). Default: otomatis.")
+    s.add_argument("--extra-pids", type=str, default="", help="Fitur opsional tambahan untuk direkam: engine_load,gear")
+    s.add_argument("--model-dir", type=str, default=MODELS_DIR)
+    s.add_argument("--features", type=str, default=None, help="Override daftar fitur model (urut, dipisah koma).")
+    s.add_argument("--no-model", action="store_true", help="Mode log saja, tanpa memuat model.")
+    s.add_argument("--predict-every", type=int, default=3, help="Prediksi tiap N tick (default 3 = ~0,3 s @10 Hz).")
+    s.add_argument("--smoothing", type=int, default=15)
+    s.add_argument("--thr-racing", type=float, default=0.85)
+    s.add_argument("--thr-normal", type=float, default=0.50)
+
+    o = p.add_argument_group("Rekaman")
+    o.add_argument("--label", type=str, default="", help="Label ground-truth sesi ini (mis. normal / racing) untuk ditulis ke CSV.")
+    o.add_argument("--no-log", action="store_true", help="Jangan simpan CSV.")
+    o.add_argument("--duration", type=float, default=0.0, help="Berhenti otomatis setelah N detik (0 = sampai Ctrl+C).")
+    return p.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    if args.list:
+        print_discovered_endpoints(discover_windows_endpoints())
+        return
+
+    # --- Model (dimuat dulu agar error konfigurasi ketahuan sebelum konek ke mobil) ---
+    clf: Optional[StyleClassifier] = None
+    model_note = "dinonaktifkan (--no-model)"
+    if not args.no_model:
+        try:
+            override = [f.strip() for f in args.features.split(",")] if args.features else None
+            print("[*] Memuat model ...")
+            clf = StyleClassifier(args.model_dir, override, args.smoothing, args.thr_racing, args.thr_normal)
+            missing = [f for f in clf.features if f not in OBD_FEATURES]
+            if missing:
+                model_note = (f"MODE LOG SAJA - fitur model {missing} tidak bisa dibaca dari OBD-II. "
+                              "Latih ulang model dengan fitur OBD (speed_kmh, rpm, throttle, accel_ms2).")
+                clf = None
+            else:
+                model_note = f"aktif | window={clf.window} | fitur={clf.features}"
+        except Exception as exc:
+            model_note = f"MODE LOG SAJA - model gagal dimuat: {exc}"
+            clf = None
+    print(f"[i] Model: {model_note}")
+
+    needed = {"speed_kmh", "rpm", "throttle"}
+    needed |= {f.strip() for f in args.extra_pids.split(",") if f.strip()}
+    if clf:
+        needed |= set(clf.features)
+
+    transport = build_transport_from_args(args)
+    session = ELM327Session(transport=transport, enable_headers=False)
+    poller: Optional[OBDPoller] = None
+    log_file = None
+
+    try:
+        print(f"[*] Menghubungkan: {transport.description} ...")
+        meta = session.initialize()
+        session.set_headers(False)
+        print(f"[+] Terhubung | {meta.elm_version} | Protokol: {meta.obd_protocol} | Aki: {meta.battery_voltage}")
+
+        thr_pid = choose_throttle_pid(session, args.throttle_pid)
+        if thr_pid is None:
+            sys.exit("[ERROR] Tidak ada PID throttle (49/5A/11) yang menjawab.")
+
+        pid_map: Dict[str, int] = {"speed_kmh": 0x0D, "rpm": 0x0C, "throttle": thr_pid}
+        for name in ("engine_load", "gear"):
+            if name in needed:
+                if probe_pid(session, FEATURE_PID[name]):
+                    pid_map[name] = FEATURE_PID[name]
+                else:
+                    msg = f"PID {FEATURE_PID[name]:02X} ({name}) tidak didukung mobil ini"
+                    if clf and name in clf.features:
+                        print(f"[!] {msg} -> klasifikasi dimatikan, MODE LOG SAJA.")
+                        clf = None
+                    else:
+                        print(f"[!] {msg}, dilewati.")
+
+        fast = test_fast_suffix(session)
+        print(f"[i] PID dibaca: " + ", ".join(f"{n}=01{p:02X}" for n, p in pid_map.items())
+              + f" | akhiran cepat '1': {'ya' if fast else 'tidak'}")
+
+        columns = ["timestamp", "t_rel"] + list(pid_map) + ["accel_ms2", "score_raw", "score_smooth", "style", "label"]
+        writer = None
+        if not args.no_log:
+            os.makedirs(LOG_DIR, exist_ok=True)
+            log_path = os.path.join(LOG_DIR, f"obd_drive_{datetime.now():%Y%m%d_%H%M%S}.csv")
+            log_file = open(log_path, "w", newline="", encoding="utf-8")
+            writer = csv.writer(log_file)
+            writer.writerow(columns)
+            print(f"[i] Rekaman CSV: {log_path}")
+
+        poller = OBDPoller(session, pid_map, fast)
+        poller.start()
+
+        print(f"\nScan berjalan @ {args.rate:.1f} Hz. Tekan Ctrl+C untuk berhenti.\n")
+        interval = 1.0 / args.rate
+        t0 = time.perf_counter()
+        next_tick = t0 + interval
+        tick = 0
+        raw = smoothed = None
+        style = ""
+        n_rows = 0
+
+        while True:
+            now = time.perf_counter()
+            if now < next_tick:
+                time.sleep(min(0.005, next_tick - now))
+                continue
+            # Jika tertinggal jauh (mis. inferensi lambat), lompat ke depan, jangan menumpuk tick.
+            next_tick = now + interval if now - next_tick > interval else next_tick + interval
+
+            if args.duration and now - t0 >= args.duration:
+                break
+
+            snap = poller.snapshot()
+            required = list(pid_map) + ["accel_ms2"]
+            stale = [n for n in required if n not in snap or now - snap[n][1] > args.stale]
+            if stale:
+                print(f"\r[{poller.status}] Menunggu data segar: {', '.join(stale)} "
+                      f"(poll {poller.cycle_hz:4.1f} Hz)          ", end="", flush=True)
+                continue
+
+            row = {n: snap[n][0] for n in required}
+            tick += 1
+            if clf:
+                clf.push(row)
+                if clf.ready and tick % args.predict_every == 0:
+                    raw, smoothed, style = clf.predict()
+
+            if writer:
+                writer.writerow([f"{time.time():.3f}", f"{now - t0:.3f}"]
+                                + [row[n] for n in pid_map] + [f"{row['accel_ms2']:.4f}",
+                                   "" if raw is None else f"{raw:.4f}",
+                                   "" if smoothed is None else f"{smoothed:.4f}",
+                                   style, args.label])
+                n_rows += 1
+                if n_rows % 50 == 0:
+                    log_file.flush()
+
+            if clf and smoothed is not None:
+                filled = int(max(0.0, min(1.0, smoothed)) * 20)
+                color = "\033[91m" if style == "RACING" else "\033[92m"
+                head = f"[{'#' * filled}{'-' * (20 - filled)}] {color}{style:<7}\033[0m {smoothed:.3f} | "
+            elif clf:
+                head = f"[mengisi window {len(clf.buffer):>2}/{clf.window}] | "
+            else:
+                head = "[LOG] "
+            print(f"\r{head}Spd {row['speed_kmh']:4.0f} km/h | RPM {row['rpm']:5.0f} | "
+                  f"Thr {row['throttle']:5.1f}% | Acc {row['accel_ms2']:+5.2f} m/s2 | "
+                  f"poll {poller.cycle_hz:4.1f} Hz   ", end="", flush=True)
+
+    except KeyboardInterrupt:
+        pass
+    except Exception as exc:
+        print(f"\n[ERROR] {exc}", file=sys.stderr)
+        sys.exit(1)
+    finally:
+        if poller:
+            poller.stop_event.set()
+            poller.join(timeout=3.0)
+        if log_file:
+            log_file.close()
+        session.close()
+        print("\n\nScan dihentikan.")
+
+
+if __name__ == "__main__":
+    main()
