@@ -14,7 +14,7 @@ Dari penelitian yang akan dilakukan, diharapkan diperoleh hasil sebagai berikut:
 
 \section{Hasil Pendahuluan}
 
-Sampai saat ini telah dilakukan dua percobaan pelatihan di simulator dengan susunan lapisan pada Tabel~\ref{tab:arsitektur}, \textit{hyperparameter} awal pada Tabel~\ref{tab:hyperparameter}, dan pembagian data per blok. Kedua percobaan ini dilakukan sebelum rencana pengujian di mobil ditetapkan, sehingga masih memakai data 10~Hz dengan jendela 30 cuplikan dan fitur dari OutGauge serta MotionSim. Kedua percobaan berbeda pada data, fitur, dan penyaringan yang dipakai. Tabel~\ref{tab:kondisi-percobaan} merangkum perbedaan tersebut.
+Sejauh ini penulis sudah melatih tiga model di simulator. Model pertama adalah model dasar dengan aktivasi LeakyReLU (Subbab~\ref{subsec:model-dasar}). Dua model berikutnya, Percobaan 1 dan Percobaan 2, memakai susunan lapisan pada Tabel~\ref{tab:arsitektur}, \textit{hyperparameter} awal pada Tabel~\ref{tab:hyperparameter}, dan pembagian data per blok. Ketiganya dilatih sebelum rencana pengujian di mobil ditetapkan, sehingga masih memakai data 10~Hz dan jendela 30 cuplikan. Percobaan 1 dan 2 mengambil fitur dari OutGauge dan MotionSim, dengan data, fitur, dan penyaringan yang berbeda seperti dirangkum pada Tabel~\ref{tab:kondisi-percobaan}.
 
 \begin{table}[H]
   \centering
@@ -40,8 +40,42 @@ Sampai saat ini telah dilakukan dua percobaan pelatihan di simulator dengan susu
   \end{tabular}
 \end{table}
 
+\subsection{Model Dasar}
+\label{subsec:model-dasar}
+Model dasar dilatih dari rekaman OutGauge saja, berisi 4.523 baris normal dan 4.884 baris ugal-ugalan. Masukannya tujuh fitur: kecepatan, RPM, gigi, pedal gas, pedal rem, akselerasi longitudinal, dan \textit{jerk}. Akselerasi dihitung dari selisih kecepatan antarcuplikan, dan \textit{jerk} dari selisih akselerasi. Urutan lapisannya sama dengan Tabel~\ref{tab:arsitektur}, tetapi ukurannya dua kali lebih besar: konvolusi 64 filter, BiLSTM 64 unit per arah, LSTM 32 unit, dan lapisan \textit{fully connected} 32 neuron, dengan \textit{dropout} 0,2. Aktivasinya masih LeakyReLU dengan kemiringan negatif tetap 0,1. Model dilatih memakai Adam dengan \textit{learning rate} 0,0005. Hasilnya ditunjukkan pada Gambar~\ref{fig:hasil-model-dasar} dan Tabel~\ref{tab:metrik-0}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{gambar/hasil-pelatihan-model-dasar.png}
+  \caption{\textit{Confusion matrix} pada data uji (kiri) dan kurva pelatihan (kanan) model dasar. Label \textit{racing} pada gambar adalah kelas ugal-ugalan.}
+  \label{fig:hasil-model-dasar}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Metrik klasifikasi model dasar pada data uji}
+  \label{tab:metrik-0}
+  \begin{tabular}{|l|c|c|c|c|}
+    \hline
+    \textbf{Kelas} & \textbf{Presisi} & \textbf{\textit{Recall}} & \textbf{\textit{F1-score}} & \textbf{Jumlah jendela} \\
+    \hline
+    Ugal-ugalan & 0,50 & 0,63 & 0,56 & 98 \\
+    \hline
+    Normal & 0,45 & 0,32 & 0,37 & 90 \\
+    \hline
+    \multicolumn{5}{|l|}{Akurasi: 0,48} \\
+    \hline
+  \end{tabular}
+\end{table}
+
+Akurasi model dasar pada 188 jendela uji hanya 48\%. Model yang selalu menebak ugal-ugalan pun sudah mendapat 52\% pada data uji yang sama. Dari 90 jendela normal, 61 ditandai ugal-ugalan, dan 36 dari 98 jendela ugal-ugalan lolos sebagai normal.
+
+Kurva pelatihan memperlihatkan model hampir tidak belajar. Selama 19 \textit{epoch}, akurasi latih naik dari 0,48 ke 0,65, sedangkan akurasi validasi naik-turun antara 0,43 dan 0,55. \textit{Loss} validasi tertahan di 0,69 sampai 0,73. Nilai 0,69 kira-kira sama dengan $\ln 2$, yaitu \textit{loss binary cross-entropy} model yang selalu mengeluarkan peluang 0,5, jadi pada data validasi model ini belum lebih baik dari menebak.
+
+Dibandingkan model dasar, Percobaan 1 membuang \textit{jerk}, mengambil akselerasi longitudinal dan lateral serta laju yaw dari MotionSim, memperkecil ukuran lapisan sesuai Tabel~\ref{tab:arsitektur}, dan mengganti LeakyReLU dengan PReLU.
+
 \subsection{Percobaan 1}
-Tabel~\ref{tab:cm-1} dan Tabel~\ref{tab:metrik-1} menunjukkan hasil percobaan pertama pada data uji. Model mencapai akurasi 88\%. Seluruh jendela normal dikenali dengan benar, tetapi 29 dari 144 jendela ugal-ugalan (20\%) diprediksi normal. Artinya, satu dari lima kejadian ugal-ugalan lolos tanpa terdeteksi.
+Tabel~\ref{tab:cm-1} dan Tabel~\ref{tab:metrik-1} menunjukkan hasil Percobaan 1 pada data uji. Model mencapai akurasi 88\%. Seluruh jendela normal dikenali dengan benar, tetapi 29 dari 144 jendela ugal-ugalan (20\%) diprediksi normal. Artinya, satu dari lima kejadian ugal-ugalan lolos tanpa terdeteksi.
 
 \begin{table}[H]
   \centering
