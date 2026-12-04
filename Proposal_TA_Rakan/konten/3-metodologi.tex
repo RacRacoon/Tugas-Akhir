@@ -2,40 +2,40 @@
 \chapter{METODOLOGI}
 
 \section{Metode yang digunakan}
-Penelitian ini menggunakan metode eksperimental. Pendekatan eksperimental dipilih untuk merancang, melatih, mengevaluasi, dan memperbaiki model klasifikasi perilaku pengemudi berbasis data telemetri kendaraan. Data latih dikumpulkan dari sesi mengemudi pada simulator BeamNG.drive dengan dua skenario, yaitu mengemudi normal dan mengemudi ugal-ugalan. Label setiap data ditentukan oleh skenario yang sedang dijalankan saat data direkam. Model yang telah dilatih kemudian diuji pada dua lingkungan, yaitu simulator dan mobil nyata yang datanya dibaca melalui adaptor OBD-II ELM327.
+Penelitian ini bersifat eksperimental. Pendekatan tersebut dipilih karena model klasifikasi perilaku pengemudi perlu dirancang, dilatih, dievaluasi, dan diperbaiki berulang kali berdasarkan data telemetri kendaraan. Data latih dikumpulkan dari sesi mengemudi di simulator BeamNG.drive dengan dua skenario, yaitu mengemudi normal dan mengemudi ugal-ugalan. Label setiap data mengikuti skenario yang sedang dijalankan saat perekaman. Model hasil pelatihan kemudian diuji di dua lingkungan: simulator, dan mobil nyata yang datanya dibaca lewat adaptor OBD-II ELM327.
 
-Variabel bebas pada eksperimen ini adalah kombinasi fitur masukan yang diuji melalui ablasi fitur. Variabel terikatnya adalah kinerja klasifikasi dan latensi inferensi. Variabel kontrolnya adalah arsitektur model dengan aktivasi PReLU, data latih, \textit{hyperparameter}, \textit{seed} acak, kendaraan, mode transmisi, serta kondisi lingkungan simulasi. Kinerja diukur secara kuantitatif dengan akurasi, presisi, \textit{recall}, \textit{F1-score}, AUC, dan latensi inferensi pada data uji, pengujian \textit{real-time} di simulator, dan pengujian pada mobil.
+Variabel bebas eksperimen ini adalah kombinasi fitur masukan, yang diuji melalui ablasi fitur. Variabel terikatnya adalah kinerja klasifikasi dan latensi inferensi. Arsitektur model beraktivasi PReLU, data latih, \textit{hyperparameter}, \textit{seed} acak, kendaraan, mode transmisi, dan kondisi lingkungan simulasi dijaga tetap sebagai variabel kontrol. Kinerja diukur secara kuantitatif dengan akurasi, presisi, \textit{recall}, \textit{F1-score}, AUC, dan latensi inferensi, masing-masing pada data uji, pengujian \textit{real-time} di simulator, dan pengujian di mobil.
 
 \section{Bahan dan peralatan yang digunakan}
-Untuk merealisasikan sistem deteksi gaya berkendara berbahaya (ugal-ugalan) yang diusulkan, dibutuhkan komponen perangkat keras serta perangkat lunak sebagai berikut:
+Sistem deteksi gaya berkendara ugal-ugalan yang diusulkan membutuhkan perangkat keras dan perangkat lunak berikut:
 
 \subsection{Perangkat Keras (\textit{Hardware})}
 \begin{enumerate}[label=\arabic*)]
-  \item \textbf{Komputer Simulator}: PC spesifikasi tinggi yang menjalankan simulator BeamNG.drive, program perekam telemetri, proses pelatihan model, dan program klasifikasi \textit{real-time}.
-  \item \textbf{\textit{Driving Simulator}}: Rangkaian set kemudi fisik (\textit{steering wheel}) dan pedal (\textit{throttle}, \textit{brake}) yang berfungsi sebagai perangkat masukan mekanis bagi pengemudi untuk mengendalikan kendaraan di dalam simulator secara realistis.
-  \item \textbf{Adaptor ELM327 Bluetooth}: Adaptor yang dipasang pada port OBD-II mobil uji dan mengirim data kendaraan ke laptop melalui Bluetooth Classic.
-  \item \textbf{Mobil Uji}: Satu mobil penumpang dengan port OBD-II dan jenis transmisi yang sama dengan kendaraan di simulator.
-  \item \textbf{Laptop}: Laptop yang menjalankan program klasifikasi di dalam mobil saat pengujian.
+  \item \textbf{Komputer Simulator}: PC berspesifikasi tinggi untuk menjalankan BeamNG.drive, program perekam telemetri, pelatihan model, dan program klasifikasi \textit{real-time}.
+  \item \textbf{\textit{Driving Simulator}}: Set kemudi fisik (\textit{steering wheel}) dan pedal (\textit{throttle}, \textit{brake}) yang dipakai pengemudi untuk mengendalikan kendaraan di simulator dengan gerakan yang menyerupai mengemudi sungguhan.
+  \item \textbf{Adaptor ELM327 Bluetooth}: Dipasang pada port OBD-II mobil uji untuk mengirim data kendaraan ke laptop melalui Bluetooth Classic.
+  \item \textbf{Mobil Uji}: Satu mobil penumpang yang memiliki port OBD-II dan jenis transmisi yang sama dengan kendaraan di simulator.
+  \item \textbf{Laptop}: Menjalankan program klasifikasi di dalam mobil selama pengujian.
 \end{enumerate}
 
 \subsection{Perangkat Lunak (\textit{Software})}
 \begin{enumerate}[label=\arabic*), nosep, leftmargin=1.5em]
-  \item \textbf{Sistem Operasi}: Windows 11 untuk menjalankan BeamNG.drive dan program Python secara bersamaan.
-  \item \textbf{Perangkat Lunak Simulasi}: BeamNG.drive versi 0.39 sebagai simulator \textit{high-fidelity} dengan mesin fisika \textit{soft-body} yang menghasilkan dinamika kendaraan dan data telemetri.
-  \item \textbf{Protokol Telemetri Simulator}: OutGauge dan MotionSim, yaitu protokol UDP bawaan BeamNG.drive yang mengirim data kendaraan ke program Python melalui alamat \textit{localhost}.
-  \item \textbf{Koneksi OBD-II}: Koneksi Bluetooth RFCOMM dari program Python ke adaptor ELM327 untuk mengirim permintaan PID dan menerima jawabannya.
+  \item \textbf{Sistem Operasi}: Windows 11, tempat BeamNG.drive dan program Python berjalan bersamaan.
+  \item \textbf{Perangkat Lunak Simulasi}: BeamNG.drive versi 0.39, simulator \textit{high-fidelity} bermesin fisika \textit{soft-body} yang menghasilkan dinamika kendaraan dan data telemetri.
+  \item \textbf{Protokol Telemetri Simulator}: OutGauge, protokol UDP bawaan BeamNG.drive yang mengirim data dasbor kendaraan ke program Python melalui alamat \textit{localhost}.
+  \item \textbf{Koneksi OBD-II}: Bluetooth RFCOMM antara program Python dan adaptor ELM327 untuk mengirim permintaan PID dan menerima jawabannya.
   \item \textbf{Bahasa Pemrograman}: Python 3.11.
   \item \textbf{Pustaka dan Kerangka Kerja (\textit{Library \& Framework})}:
   \begin{enumerate}[label=\alph*), nosep, leftmargin=1.5em]
-    \item \textbf{TensorFlow 2.21 dan Keras 3}: Merancang arsitektur hibrida CNN-BiLSTM dengan fungsi aktivasi PReLU, melatih, dan menjalankan inferensi model.
-    \item \textbf{scikit-learn}: Normalisasi \textit{Z-score}, pengodean label, serta perhitungan \textit{confusion matrix} dan laporan klasifikasi.
+    \item \textbf{TensorFlow 2.21 dan Keras 3}: Merancang arsitektur hibrida CNN-BiLSTM beraktivasi PReLU, melatihnya, dan menjalankan inferensi.
+    \item \textbf{scikit-learn}: Normalisasi \textit{Z-score}, pengodean label, \textit{confusion matrix}, dan laporan klasifikasi.
     \item \textbf{Pandas dan NumPy}: Pembersihan data, segmentasi, \textit{resampling}, perhitungan akselerasi, dan pembentukan \textit{sliding window}.
     \item \textbf{Matplotlib dan Seaborn}: Visualisasi kurva pelatihan dan \textit{confusion matrix}.
   \end{enumerate}
 \end{enumerate}
 
 \section{Urutan Pelaksanaan Penelitian}
-Pelaksanaan penelitian ini dibagi menjadi beberapa tahapan yang saling berurutan, mulai dari pengkajian penelitian terdahulu hingga evaluasi model. Alur kerja penelitian diilustrasikan pada Gambar~\ref{fig:urutan} dan dijelaskan pada setiap subbab berikut.
+Penelitian berjalan dalam beberapa tahap berurutan, dari pengkajian penelitian terdahulu sampai evaluasi model. Gambar~\ref{fig:urutan} memperlihatkan alurnya, dan setiap tahap diuraikan pada subbab-subbab berikut.
 \begin{figure}[H]
   \centering
   \begin{tikzpicture}[
@@ -70,10 +70,10 @@ Pelaksanaan penelitian ini dibagi menjadi beberapa tahapan yang saling berurutan
 \end{figure}
 
 \subsection{Pengkajian Penelitian Terdahulu}
-Tahap pertama penelitian ini adalah mengkaji penelitian terdahulu sebagai landasan dan acuan arah penelitian. Pada tahap ini, peneliti mengumpulkan parameter yang dipakai untuk mengklasifikasi gaya berkendara. Parameter yang diperoleh adalah kecepatan, akselerasi dan deselerasi, akselerasi lateral, putaran mesin (RPM), posisi \textit{throttle}, serta kedalaman pedal rem. Muhamad Fadzil dkk. memakai putaran mesin, kecepatan, posisi \textit{throttle}, dan beban mesin dari OBD-II, sedangkan Rahayu memakai putaran mesin, kecepatan, beban mesin, dan suhu mesin. Akselerasi lateral memerlukan sensor gerak, seperti pada penelitian Carmona dkk. dan Singh dan Sharma.
+Penelitian dimulai dengan mengkaji penelitian terdahulu sebagai landasan dan penentu arah. Dari kajian ini penulis mengumpulkan parameter yang biasa dipakai untuk mengklasifikasi gaya berkendara, yaitu kecepatan, akselerasi dan deselerasi, akselerasi lateral, putaran mesin (RPM), posisi \textit{throttle}, dan kedalaman pedal rem. Muhamad Fadzil dkk. mengambil putaran mesin, kecepatan, posisi \textit{throttle}, dan beban mesin dari OBD-II. Rahayu memakai putaran mesin, kecepatan, beban mesin, dan suhu mesin. Akselerasi lateral membutuhkan sensor gerak, seperti pada penelitian Carmona dkk. serta Singh dan Sharma.
 
 \subsection{Penentuan Parameter dalam Penelitian}
-Pada tahap ini ditentukan parameter yang menjadi masukan model. Parameter dipilih berdasarkan dua pertimbangan, yaitu relevansinya dengan indikator perilaku ugal-ugalan pada BAB II dan ketersediaannya di simulator dan di mobil uji. Model yang dilatih di simulator harus menerima fitur yang sama ketika diuji di mobil. Oleh karena itu, penelitian ini memakai empat fitur inti pada Tabel~\ref{tab:fitur}.
+Tahap ini menentukan parameter masukan model berdasarkan dua pertimbangan: relevansinya terhadap indikator perilaku ugal-ugalan di BAB II, dan ketersediaannya di simulator maupun di mobil uji. Model yang dilatih di simulator harus menerima fitur yang sama ketika diuji di mobil. Dengan pertimbangan itu, penulis memakai empat fitur inti pada Tabel~\ref{tab:fitur}.
 
 \begin{table}[H]
   \centering
@@ -88,54 +88,54 @@ Pada tahap ini ditentukan parameter yang menjadi masukan model. Parameter dipili
     \hline
     2 & Putaran mesin & OutGauge (\textit{rpm}) & mode 01, PID 0C & rpm \\
     \hline
-    3 & Posisi \textit{throttle} & OutGauge (\textit{throttle}) & mode 01, PID 49 & \% \\
+    3 & Kedalaman pedal gas & OutGauge (\textit{throttle}) & mode 01, PID 49 & \% \\
     \hline
     4 & Akselerasi longitudinal & selisih kecepatan & selisih kecepatan & m/s$^{2}$ \\
     \hline
   \end{tabular}
 \end{table}
 
-Akselerasi longitudinal dihitung dari selisih kecepatan dengan cara yang sama pada simulator dan mobil, lalu diratakan dengan Persamaan~\ref{eq:moving-average}. Kecepatan dari simulator dibulatkan ke km/jam bulat sebelum akselerasi dihitung, agar resolusinya sama dengan kecepatan dari OBD-II. Akselerasi dari MotionSim tidak menjadi masukan model. Nilai tersebut dipakai untuk memeriksa apakah akselerasi hasil selisih kecepatan mengikuti akselerasi yang dihitung mesin fisika simulator. Pengujian awal terhadap paket MotionSim menunjukkan bahwa akselerasi dinyatakan dalam sistem koordinat kendaraan. Komponen sumbu Y bernilai positif saat pedal gas ditekan dan negatif saat pengereman.
+Di simulator dan di mobil, akselerasi longitudinal dihitung dengan cara yang sama, yaitu dari selisih kecepatan, lalu diratakan dengan Persamaan~\ref{eq:moving-average}. Sebelum itu, kecepatan simulator dibulatkan ke km/jam bulat agar resolusinya sama dengan kecepatan dari OBD-II. Akselerasi dari MotionSim tidak dipakai, karena mobil uji tidak punya sensor yang setara. Dengan begitu, akselerasi pada data latih punya derau dan resolusi yang sama dengan akselerasi pada data mobil.
 
-Peneliti memindai PID yang didukung mobil uji dengan meminta PID 00, 20, dan 40 pada mode 01. Subbab~\ref{subsec:hasil-obd} memuat hasil lengkapnya. Mobil uji mendukung PID 49 (posisi pedal akselerator D), sehingga fitur posisi \textit{throttle} memakai PID 49. PID 11 mengukur bukaan katup \textit{throttle} yang juga diatur ECU, sedangkan PID 49 mengukur injakan pedal pengemudi dan lebih setara dengan kedalaman pedal gas di simulator.
+Untuk mengetahui PID yang didukung mobil uji, penulis meminta PID 00, 20, dan 40 pada mode 01. Hasil lengkapnya dimuat di Subbab~\ref{subsec:hasil-obd}. Mobil uji mendukung PID 49 (posisi pedal akselerator D), dan PID inilah yang dipakai untuk fitur kedalaman pedal gas. PID 11 mengukur bukaan katup \textit{throttle} yang ikut diatur ECU, sedangkan PID 49 mengukur injakan pedal oleh pengemudi dan lebih setara dengan kedalaman pedal gas di simulator.
 
-Saat pedal dilepas, PID 49 pada mobil uji bernilai 15,69\%, sedangkan pedal gas di simulator bernilai 0\%. Program mengoreksi nilai PID 49 dengan
+Ketika pedal dilepas, PID 49 pada mobil uji menunjukkan 15,69\%, padahal pedal gas di simulator bernilai 0\%. Program mengoreksi nilai PID 49 dengan
 \begin{equation}
   \theta = \frac{P - P_{\min}}{P_{\max} - P_{\min}} \times 100\%
   \label{eq:koreksi-pedal}
 \end{equation}
-dengan $P$ adalah nilai PID 49, $P_{\min} = 15{,}69\%$ adalah nilai saat pedal dilepas, dan $P_{\max}$ adalah nilai saat pedal diinjak penuh. Peneliti mengukur $P_{\max}$ dengan menginjak pedal penuh saat kunci kontak ON dan mesin mati. Nilai $\theta$ dibatasi pada rentang 0--100\%.
+dengan $P$ adalah nilai PID 49, $P_{\min} = 15{,}69\%$ adalah nilai saat pedal dilepas, dan $P_{\max}$ adalah nilai saat pedal diinjak penuh. Penulis mengukur $P_{\max}$ dengan menginjak pedal sampai habis ketika kunci kontak ON dan mesin mati. Nilai $\theta$ dibatasi dalam rentang 0--100\%.
 
-Pemindaian juga menunjukkan bahwa mobil uji tidak menyediakan posisi gigi (PID A4) maupun kedalaman pedal rem. Model final memakai empat fitur inti tanpa fitur tambahan.
+Hasil pemindaian juga memperlihatkan bahwa mobil uji tidak menyediakan posisi gigi (PID A4) maupun kedalaman pedal rem. Model final karenanya hanya memakai empat fitur inti tanpa fitur tambahan. Beban mesin (PID 04) memang tersedia di mobil, tetapi tidak ada di OutGauge, sehingga tidak bisa dilatih dari simulator. PID 04 hanya ikut direkam saat pengujian mobil untuk dianalisis kemudian.
 
 \subsection{Pengambilan Dataset Telemetri}
-Data latih diekstrak dari simulator melalui protokol OutGauge (port 4444) dan MotionSim (port 4123) pada alamat \textit{localhost}. Program perekam Python membuka dua \textit{socket} UDP dan menyimpan paket terbaru dari setiap protokol. Paket MotionSim divalidasi dengan memeriksa penanda \texttt{"BNG1"} dan panjang paket 88 \textit{byte}. Pada setiap detak jam 10~Hz, program menggabungkan paket terbaru dari kedua protokol lalu menulis satu baris ke berkas \texttt{.csv}. Jika paket dari salah satu protokol lebih tua dari 0,5~s, baris tersebut dilewati agar tidak ada baris yang memuat data basi.
+Data latih diambil dari simulator melalui protokol OutGauge (port 4444) pada alamat \textit{localhost}. Program perekam Python membuka satu \textit{socket} UDP dan menyimpan paket OutGauge terbaru. Setiap detak jam 10~Hz, program menulis satu baris ke berkas \texttt{.csv} berisi stempel waktu, kecepatan yang sudah dibulatkan ke km/jam bulat, RPM, dan kedalaman pedal gas. Kolomnya sengaja dibatasi pada besaran yang juga terbaca dari OBD-II mobil uji, sehingga rekaman simulator dan rekaman mobil punya susunan yang sama. Bila paket berumur lebih dari 0,5~s, baris itu dilewati supaya tidak ada data basi yang tercatat.
 
-Data direkam oleh peneliti dan dua sampai tiga pengemudi lain. Setiap pengemudi menjalankan beberapa sesi untuk setiap kelas dengan kriteria yang sama, dan setiap sesi berdurasi paling lama 15 menit untuk menjaga fokus pengemudi. Pada sesi normal, pengemudi berkendara dengan kecepatan wajar, perpindahan gigi yang halus, serta akselerasi dan pengereman yang lembut. Pada sesi ugal-ugalan, pengemudi melakukan akselerasi dan pengereman mendadak, menahan gigi rendah, berbelok tajam, serta berpindah jalur berulang kali.
+Perekaman dilakukan oleh penulis dan dua sampai tiga pengemudi lain. Masing-masing menjalankan beberapa sesi per kelas dengan kriteria yang sama, dan satu sesi berdurasi paling lama 15 menit agar pengemudi tetap fokus. Dalam sesi normal, pengemudi melaju dengan kecepatan wajar, memindahkan gigi secara halus, serta berakselerasi dan mengerem dengan lembut. Dalam sesi ugal-ugalan, pengemudi berakselerasi dan mengerem mendadak, menahan gigi rendah, berbelok tajam, dan berpindah jalur berulang kali.
 
-Sesi ugal-ugalan dapat memuat potongan yang tampak normal, misalnya saat kendaraan berbelok pelan di tikungan. Untuk mengurangi label yang keliru, pengemudi mempertahankan pola mengemudi agresif sepanjang sesi. Penyaringan kecepatan di bawah 15~km/jam juga membuang cuplikan saat kendaraan nyaris diam. Jendela yang salah diklasifikasi pada data uji diperiksa ulang untuk melihat apakah kesalahan berasal dari model atau dari label.
+Sesi ugal-ugalan dapat saja memuat potongan yang terlihat normal, misalnya ketika kendaraan melewati tikungan secara perlahan. Untuk menekan jumlah label yang keliru, pengemudi diminta mempertahankan pola agresif sepanjang sesi. Penyaringan kecepatan di bawah 15~km/jam juga membuang cuplikan saat kendaraan hampir diam. Jendela data uji yang salah diklasifikasi akan diperiksa ulang untuk melihat apakah sumber kesalahannya model atau label.
 
-Kendaraan, mode transmisi, peta, cuaca, dan waktu dibuat sama untuk kedua kelas agar perbedaan data hanya berasal dari perilaku pengemudi. Rekaman dihentikan jika terjadi tabrakan, karena lonjakan akselerasi akibat benturan bukan bagian dari perilaku mengemudi. Setiap kelas ditargetkan memiliki tiga sampai lima sesi dengan rute yang berbeda. Data uji diambil dari sesi yang tidak dipakai saat pelatihan, dan bila memungkinkan dari pengemudi yang datanya tidak dipakai saat pelatihan. Hasil pendahuluan pada BAB IV masih berasal dari satu pengemudi, yaitu peneliti.
+Kendaraan, mode transmisi, peta, cuaca, dan waktu disamakan untuk kedua kelas agar perbedaan data hanya bersumber dari perilaku pengemudi. Perekaman dihentikan bila terjadi tabrakan, karena lonjakan akselerasi akibat benturan tidak termasuk perilaku mengemudi. Target untuk setiap kelas adalah tiga sampai lima sesi dengan rute yang berbeda. Data uji diambil dari sesi yang tidak dipakai dalam pelatihan, dan sedapat mungkin dari pengemudi yang datanya tidak ikut dilatihkan. Hasil pendahuluan di BAB IV masih berasal dari satu pengemudi, yaitu penulis sendiri.
 
-Rekaman setiap kelas disimpan dalam berkas \texttt{.csv} terpisah, yaitu \texttt{Normal.csv} untuk kelas normal dan \texttt{Ugal.csv} untuk kelas ugal-ugalan, lalu digabungkan pada tahap berikutnya.
+Rekaman tiap kelas disimpan dalam berkas \texttt{.csv} terpisah (\texttt{Normal.csv} untuk kelas normal dan \texttt{Ugal.csv} untuk kelas ugal-ugalan) dan baru digabungkan pada tahap berikutnya.
 
 \subsection{Ekstraksi Fitur dan \textit{Preprocessing}}
-Data mentah yang terkumpul kemudian memasuki tahap ekstraksi fitur dan \textit{preprocessing} sebelum digunakan sebagai masukan model. Tahapan yang dilakukan meliputi:
+Sebelum masuk ke model, data mentah melewati tahap ekstraksi fitur dan \textit{preprocessing} berikut:
 \begin{enumerate}
-    \item \textbf{Validasi skema dan pembersihan data:} Setiap berkas diperiksa kelengkapan kolomnya. Baris yang mengandung nilai kosong atau tidak hingga dihapus.
-    \item \textbf{Penyaringan netral:} Baris dengan kecepatan di bawah 15 km/jam dibuang dari kedua kelas, karena kendaraan yang diam atau hampir diam tidak memperlihatkan gaya mengemudi. Tidak ada filter yang hanya diterapkan pada satu kelas. Pada percobaan awal, kelas normal disaring dengan batas RPM, kedalaman pedal gas, dan kecepatan. Filter tersebut dihapus karena membuat model dapat membedakan kelas hanya dengan mengenali batas filter, seperti yang dijelaskan pada BAB II.
-    \item \textbf{Segmentasi:} Rekaman dipotong menjadi segmen-segmen yang barisnya berurutan. Segmen baru dimulai jika ada baris yang dibuang, waktu mundur, atau selisih waktu antarbaris melebihi 1~s. Setiap segmen hanya berisi satu kelas.
-    \item \textbf{Penetapan laju cuplik:} Pembacaan PID 0D, 0C, dan 49 pada mobil uji mencapai 10,3~Hz (Subbab~\ref{subsec:hasil-obd}). Penelitian ini menetapkan $f_{s} = 10$~Hz untuk data simulator dan data mobil, sehingga data simulator yang direkam pada 10~Hz tidak perlu di-\textit{resample}. Data mobil disusun ke dalam detak 10~Hz memakai stempel waktu setiap jawaban PID.
-    \item \textbf{Perhitungan akselerasi:} Kecepatan dibulatkan ke km/jam bulat, lalu akselerasi longitudinal dihitung dari selisih kecepatan dan diratakan dengan Persamaan~\ref{eq:moving-average}. Beberapa baris pertama setiap segmen tidak memiliki nilai rata-rata lengkap dan dibuang.
-    \item \textbf{Pemotongan nilai ekstrem:} Nilai akselerasi longitudinal dipotong pada $\pm 15$~m/s$^{2}$.
-    \item \textbf{Pembagian dataset per blok:} Setiap segmen dipotong menjadi blok berdurasi sekitar 20~s. Blok dari setiap kelas diacak lalu dibagi menjadi 70\% data latih, 15\% data validasi, dan 15\% data uji. Pembagian per blok dan per kelas mencegah kebocoran data antarjendela yang tumpang tindih sekaligus menjaga proporsi kelas.
-    \item \textbf{Pembuatan \textit{sliding window}:} Jendela berdurasi 3~s dengan pergeseran 0,5~s dibuat di dalam setiap blok. Dalam cuplikan, ukuran jendela adalah $W = 3 f_{s}$ dan pergeserannya adalah $S = 0{,}5 f_{s}$ yang dibulatkan. Setiap jendela berbentuk matriks $W \times 4$ dan diberi label sesuai kelas bloknya.
-    \item \textbf{Normalisasi data:} Rata-rata $\mu$ dan simpangan baku $\sigma$ setiap fitur dihitung dari data latih, lalu dipakai untuk menormalisasi data latih, validasi, uji, data \textit{real-time} simulator, dan data mobil dengan \textit{Z-score} (Persamaan~\ref{eq:zscore}).
+    \item \textbf{Validasi skema dan pembersihan data:} Kelengkapan kolom setiap berkas diperiksa, dan baris yang berisi nilai kosong atau tak hingga dihapus.
+    \item \textbf{Penyaringan netral:} Baris berkecepatan di bawah 15 km/jam dibuang dari kedua kelas, karena kendaraan yang diam atau hampir diam tidak memperlihatkan gaya mengemudi. Tidak ada filter yang khusus untuk satu kelas. Pada percobaan awal, kelas normal sempat disaring dengan batas RPM, kedalaman pedal gas, dan kecepatan. Filter itu kemudian dihapus karena model menjadi mampu membedakan kelas hanya dengan mengenali batas filter, sebagaimana dibahas di BAB II.
+    \item \textbf{Segmentasi:} Rekaman dipotong menjadi segmen yang barisnya berurutan. Segmen baru dimulai jika ada baris yang dibuang, waktu mundur, atau jarak waktu antarbaris lebih dari 1~s. Satu segmen hanya berisi satu kelas.
+    \item \textbf{Penetapan laju penangkapan data:} Pembacaan PID 0D, 0C, dan 49 pada mobil uji mencapai 10,3~Hz (Subbab~\ref{subsec:hasil-obd}). Penulis menetapkan $f_{s} = 10$~Hz untuk data simulator maupun data mobil, sehingga data simulator yang direkam pada 10~Hz tidak perlu di-\textit{resample}. Data mobil disusun ke dalam detak 10~Hz berdasarkan stempel waktu tiap jawaban PID.
+    \item \textbf{Perhitungan akselerasi:} Kecepatan dibulatkan ke km/jam bulat, kemudian akselerasi longitudinal dihitung dari selisih kecepatan dan diratakan dengan Persamaan~\ref{eq:moving-average}. Beberapa baris awal setiap segmen belum memiliki rata-rata lengkap dan ikut dibuang.
+    \item \textbf{Pemotongan nilai ekstrem:} Akselerasi longitudinal dipotong pada $\pm 15$~m/s$^{2}$.
+    \item \textbf{Pembagian dataset per blok:} Tiap segmen dipotong menjadi blok berdurasi kira-kira 20~s. Blok dari setiap kelas diacak, lalu dibagi 70\% untuk data latih, 15\% untuk data validasi, dan 15\% untuk data uji. Karena pembagian dilakukan per blok dan per kelas, jendela yang tumpang tindih tidak bocor antarbagian dan proporsi kelas tetap terjaga.
+    \item \textbf{Pembuatan \textit{sliding window}:} Di dalam setiap blok dibuat jendela berdurasi 3~s dengan pergeseran 0,5~s. Dalam satuan cuplikan, ukuran jendela adalah $W = 3 f_{s}$ dan pergeserannya $S = 0{,}5 f_{s}$ yang dibulatkan. Setiap jendela berupa matriks $W \times 4$ dan diberi label sesuai kelas bloknya.
+    \item \textbf{Normalisasi data:} Rata-rata $\mu$ dan simpangan baku $\sigma$ tiap fitur dihitung dari data latih, lalu dipakai untuk menormalisasi data latih, validasi, uji, data \textit{real-time} simulator, dan data mobil dengan \textit{Z-score} (Persamaan~\ref{eq:zscore}).
 \end{enumerate}
-Daftar fitur, laju cuplik, ukuran jendela, ukuran perataan, dan batas pemotongan disimpan dalam satu berkas konfigurasi bersama parameter normalisasi. Program klasifikasi di simulator dan di mobil membaca berkas yang sama, sehingga urutan dan perlakuan fitur pada saat inferensi selalu sama dengan saat pelatihan.
+Daftar fitur, laju penangkapan data, ukuran jendela, ukuran perataan, dan batas pemotongan disimpan dalam satu berkas konfigurasi bersama parameter normalisasi. Program klasifikasi di simulator dan di mobil membaca berkas yang sama, sehingga urutan dan perlakuan fitur saat inferensi selalu sama dengan saat pelatihan.
 
 \subsection{Pembuatan Algoritma CNN-BiLSTM dengan PReLU}
-Tahap ini merancang model yang menerima satu jendela telemetri berukuran $W \times 4$ dan menghasilkan probabilitas bahwa jendela tersebut berasal dari perilaku ugal-ugalan. Model memakai arsitektur hibrida. Blok konvolusi mengekstrak pola lokal pendek, lalu lapisan BiLSTM dan LSTM merangkum urutan pola tersebut sepanjang jendela. Tabel~\ref{tab:arsitektur} merinci setiap lapisan. Pada $f_{s} = 10$~Hz, ukuran jendela $W = 30$ dan keluaran \textit{max pooling} berisi 15 langkah.
+Model yang dirancang pada tahap ini menerima satu jendela telemetri berukuran $W \times 4$ dan mengeluarkan probabilitas bahwa jendela tersebut berasal dari perilaku ugal-ugalan. Arsitekturnya hibrida: blok konvolusi mengekstrak pola lokal pendek, kemudian lapisan BiLSTM dan LSTM merangkum urutan pola tersebut sepanjang jendela. Rincian setiap lapisan ada di Tabel~\ref{tab:arsitektur}. Pada $f_{s} = 10$~Hz, ukuran jendela $W = 30$ dan keluaran \textit{max pooling} berisi 15 langkah.
 
 \begin{table}[H]
   \centering
@@ -179,31 +179,31 @@ Tahap ini merancang model yang menerima satu jendela telemetri berukuran $W \tim
   \end{tabular}
 \end{table}
 
-Ukuran lapisan sengaja dibuat kecil karena jumlah jendela pada dataset berada pada orde ribuan, sehingga model yang besar mudah menghafal data latih. Konvolusi memakai \textit{padding} kausal agar keluaran setiap langkah hanya bergantung pada cuplikan saat ini dan sebelumnya. Kernel berukuran 3 dipilih karena pola yang membedakan perilaku ugal-ugalan, seperti lonjakan akselerasi dan penekanan pedal gas yang mendadak, terjadi dalam beberapa cuplikan berurutan. \textit{Max pooling} memperpendek deret menjadi setengahnya sebelum masuk ke lapisan rekuren. Lapisan BiLSTM dan LSTM memakai \textit{dropout} 0,2 pada masukannya, dan lapisan BiLSTM juga memakai \textit{recurrent dropout} 0,1.
+Ukuran lapisan sengaja dibuat kecil. Jumlah jendela dalam dataset hanya berorde ribuan, dan model yang besar akan mudah menghafal data latih. \textit{Padding} kausal pada konvolusi membuat keluaran tiap langkah hanya bergantung pada cuplikan saat ini dan sebelumnya. Kernel berukuran 3 dipilih karena pola pembeda perilaku ugal-ugalan, seperti lonjakan akselerasi dan injakan pedal gas yang mendadak, terjadi dalam beberapa cuplikan berurutan. \textit{Max pooling} memotong panjang deret menjadi setengahnya sebelum masuk ke lapisan rekuren. Lapisan BiLSTM dan LSTM memakai \textit{dropout} 0,2 pada masukannya, dan BiLSTM juga memakai \textit{recurrent dropout} 0,1.
 
 Jumlah parameter lapisan konvolusi dengan kernel $K$, kanal masukan $F_{\mathrm{in}}$, dan filter $F_{\mathrm{out}}$ adalah
 \begin{equation}
   N_{\mathrm{konv}} = (K\,F_{\mathrm{in}} + 1)\,F_{\mathrm{out}}
   \label{eq:met-param}
 \end{equation}
-Pada lapisan konvolusi dengan $K = 3$, $F_{\mathrm{in}} = 4$, dan $F_{\mathrm{out}} = 32$, jumlah parameternya adalah $(3 \times 4 + 1) \times 32 = 416$. Jumlah parameter BiLSTM dihitung dengan Persamaan~\ref{eq:param-lstm} untuk setiap arah, yaitu $2 \times 4\,(32\,(32 + 32) + 32) = 16.640$. Jumlah parameter tidak bergantung pada $W$, karena filter dan bobot LSTM yang sama dipakai di setiap langkah waktu. PReLU memakai satu koefisien $a$ untuk setiap filter atau neuron (Persamaan~\ref{eq:prelu}), sehingga seluruh PReLU hanya menambah 48 parameter, atau sekitar 0,2\% dari total parameter model.
+Untuk $K = 3$, $F_{\mathrm{in}} = 4$, dan $F_{\mathrm{out}} = 32$, hasilnya $(3 \times 4 + 1) \times 32 = 416$. Parameter BiLSTM dihitung dengan Persamaan~\ref{eq:param-lstm} untuk masing-masing arah, yaitu $2 \times 4\,(32\,(32 + 32) + 32) = 16.640$. Nilai $W$ tidak memengaruhi jumlah parameter, karena filter dan bobot LSTM yang sama dipakai di setiap langkah waktu. PReLU memakai satu koefisien $a$ per filter atau neuron (Persamaan~\ref{eq:prelu}), sehingga seluruh lapisan PReLU hanya menambah 48 parameter, sekitar 0,2\% dari total parameter model.
 
-Algoritma model bekerja dengan langkah berikut.
+Model bekerja dengan langkah-langkah berikut.
 \begin{enumerate}
   \item Model menerima satu jendela yang sudah dinormalisasi.
-  \item Lapisan konvolusi kausal mengekstrak pola pendek dari kombinasi keempat fitur, lalu PReLU, \textit{batch normalization}, \textit{max pooling}, dan \textit{dropout} memprosesnya.
-  \item Lapisan BiLSTM membaca langkah-langkah hasil konvolusi dari dua arah dan menghasilkan representasi setiap langkah yang memuat konteks sebelum dan sesudahnya.
-  \item Lapisan LSTM merangkum seluruh langkah menjadi satu vektor berukuran 16.
-  \item Lapisan \textit{fully connected} dengan PReLU dan \textit{dropout} menggabungkan vektor tersebut menjadi representasi akhir.
-  \item Neuron keluaran dengan sigmoid menghasilkan probabilitas $\hat{y}$ bahwa jendela tergolong ugal-ugalan.
+  \item Lapisan konvolusi kausal mengekstrak pola pendek dari kombinasi keempat fitur, lalu hasilnya diproses oleh PReLU, \textit{batch normalization}, \textit{max pooling}, dan \textit{dropout}.
+  \item Lapisan BiLSTM membaca langkah-langkah hasil konvolusi dari dua arah dan menghasilkan representasi tiap langkah yang memuat konteks sebelum dan sesudahnya.
+  \item Lapisan LSTM merangkum semua langkah menjadi satu vektor berukuran 16.
+  \item Lapisan \textit{fully connected} dengan PReLU dan \textit{dropout} mengolah vektor itu menjadi representasi akhir.
+  \item Neuron keluaran bersigmoid menghasilkan probabilitas $\hat{y}$ bahwa jendela tergolong ugal-ugalan.
 \end{enumerate}
 
 \subsection{\textit{Training} Model dan Optimisasi Model}
-Tahap ini melatih model pada data latih dan menyetel \textit{hyperparameter} dengan data validasi. Data uji tidak dipakai pada tahap ini. Pelatihan memakai \textit{mini-batch}. Pada setiap iterasi, model menghitung probabilitas $\hat{y}$ untuk satu \textit{batch} jendela, menghitung \textit{loss}, lalu memperbarui bobot dengan \textit{optimizer}.
+Pada tahap ini model dilatih dengan data latih, dan \textit{hyperparameter} disetel memakai data validasi. Data uji sama sekali tidak dipakai. Pelatihan berjalan per \textit{mini-batch}: di setiap iterasi, model menghitung probabilitas $\hat{y}$ untuk satu \textit{batch} jendela, menghitung \textit{loss}, lalu memperbarui bobot dengan \textit{optimizer}.
 
-Fungsi \textit{loss} yang dipakai adalah \textit{binary cross-entropy} pada Persamaan~\ref{eq:bce} dengan pembobotan kelas. Setiap suku \textit{loss} dikalikan dengan bobot kelas sampel tersebut, yaitu $w_{1}$ untuk kelas ugal-ugalan dan $w_{0}$ untuk kelas normal. Kedua bobot dihitung dari data latih dengan Persamaan~\ref{eq:bobot-kelas}. Pembobotan ini menjaga agar model tidak condong ke salah satu kelas walaupun jumlah jendela kedua kelas sedikit berbeda.
+Fungsi \textit{loss} yang dipakai adalah \textit{binary cross-entropy} (Persamaan~\ref{eq:bce}) dengan pembobotan kelas. Setiap suku \textit{loss} dikalikan bobot kelas sampelnya, $w_{1}$ untuk kelas ugal-ugalan dan $w_{0}$ untuk kelas normal, yang keduanya dihitung dari data latih dengan Persamaan~\ref{eq:bobot-kelas}. Pembobotan ini mencegah model condong ke salah satu kelas meskipun jumlah jendela kedua kelas sedikit berbeda.
 
-\textit{Optimizer} yang dipakai adalah Adam. Tabel~\ref{tab:hyperparameter} memuat nilai yang dipakai pada percobaan awal dan rentang pencarian untuk tahap optimisasi.
+Adam dipakai sebagai \textit{optimizer}. Nilai untuk percobaan awal dan rentang pencarian pada tahap optimisasi tercantum di Tabel~\ref{tab:hyperparameter}.
 
 \begin{table}[H]
   \centering
@@ -241,70 +241,70 @@ Fungsi \textit{loss} yang dipakai adalah \textit{binary cross-entropy} pada Pers
   \end{tabular}
 \end{table}
 
-Pelatihan berhenti lebih awal jika AUC validasi tidak membaik selama 20 \textit{epoch}. Bobot dari \textit{epoch} dengan AUC validasi tertinggi disimpan sebagai bobot model. Laju pembelajaran diturunkan setengahnya jika \textit{loss} validasi tidak membaik selama 8 \textit{epoch}. Kurva \textit{loss}, akurasi, dan AUC data latih serta validasi terhadap \textit{epoch} dipantau untuk mendeteksi \textit{overfitting}. Jika \textit{loss} latih turun sementara \textit{loss} validasi naik, peneliti menaikkan $p$ atau mengurangi kapasitas model.
+Pelatihan dihentikan lebih awal bila AUC validasi tidak membaik selama 20 \textit{epoch}, dan bobot dari \textit{epoch} dengan AUC validasi tertinggi disimpan sebagai bobot model. Laju pembelajaran dipotong setengah bila \textit{loss} validasi tidak membaik selama 8 \textit{epoch}. Untuk mendeteksi \textit{overfitting}, kurva \textit{loss}, akurasi, dan AUC data latih serta validasi dipantau per \textit{epoch}. Jika \textit{loss} latih turun sementara \textit{loss} validasi naik, penulis menaikkan $p$ atau mengurangi kapasitas model.
 
-AUC validasi dapat mencapai nilai maksimum 1 sejak awal pelatihan, terutama jika data validasi berasal dari sesi yang sama dengan data latih. Pada kondisi itu, AUC tidak lagi dapat membedakan \textit{epoch} yang baik dari yang buruk. Oleh karena itu, setelah data dari beberapa sesi tersedia, pemilihan \textit{epoch} terbaik juga memakai \textit{loss} validasi.
+AUC validasi dapat langsung menyentuh nilai maksimum 1 di awal pelatihan, terlebih jika data validasi berasal dari sesi yang sama dengan data latih. Dalam keadaan itu, AUC tidak lagi mampu membedakan \textit{epoch} yang baik dari yang buruk. Setelah data dari beberapa sesi terkumpul, pemilihan \textit{epoch} terbaik juga akan mempertimbangkan \textit{loss} validasi.
 
-Setiap konfigurasi dilatih ulang beberapa kali dengan nilai \textit{seed} acak yang berbeda. Hasilnya dilaporkan sebagai rata-rata dan simpangan baku, sehingga hasil tidak bergantung pada satu inisialisasi bobot yang kebetulan baik. Konfigurasi terbaik dipilih berdasarkan \textit{F1-score} data validasi. Bobot model, parameter normalisasi, pengodean label, dan berkas konfigurasi fitur disimpan untuk dipakai pada tahap pengujian.
+Setiap konfigurasi dilatih ulang beberapa kali dengan \textit{seed} acak yang berbeda, lalu hasilnya dilaporkan sebagai rata-rata dan simpangan baku. Cara ini menghindari kesimpulan yang bertumpu pada satu inisialisasi bobot yang kebetulan baik. Konfigurasi terbaik dipilih berdasarkan \textit{F1-score} data validasi. Bobot model, parameter normalisasi, pengodean label, dan berkas konfigurasi fitur disimpan untuk tahap pengujian.
 
-Jika hasil evaluasi pada tahap berikutnya belum memenuhi kriteria, penelitian kembali ke tahap ini setelah peneliti memperbaiki sistem, sesuai alur pada Gambar~\ref{fig:urutan}.
+Apabila hasil evaluasi pada tahap berikutnya belum memenuhi kriteria, penulis memperbaiki sistem lalu kembali ke tahap ini, mengikuti alur pada Gambar~\ref{fig:urutan}.
 
 \subsection{\textit{Testing} Simulasi pada BeamNG secara \textit{Real-Time}}
 \label{subsec:uji-beamng}
-Tahap ini menguji model terlatih pada aliran data telemetri langsung dari BeamNG. Pengujian ini berbeda dari pengujian pada data uji \textit{offline} karena model harus memproses data yang terus mengalir dan memberi hasil sebelum prediksi berikutnya dijadwalkan. Pengemudi mengemudikan kendaraan di BeamNG memakai set kemudi dan pedal, sedangkan program Python menjalankan klasifikasi.
+Tahap ini menguji model terlatih pada aliran telemetri langsung dari BeamNG. Berbeda dengan pengujian pada data uji \textit{offline}, model di sini harus mengolah data yang terus mengalir dan memberi hasil sebelum prediksi berikutnya dijadwalkan. Pengemudi mengendalikan kendaraan di BeamNG dengan set kemudi dan pedal, sementara program Python menjalankan klasifikasi.
 
-Program klasifikasi bekerja dengan langkah berikut.
+Program klasifikasi bekerja sebagai berikut.
 \begin{enumerate}
   \item BeamNG mengirim paket OutGauge melalui UDP ke program Python.
-  \item Pada setiap detak jam dengan laju $f_{s}$, program mengambil kecepatan, RPM, dan posisi \textit{throttle} terbaru, membulatkan kecepatan, lalu menghitung akselerasi dengan Persamaan~\ref{eq:moving-average}.
-  \item Program memotong nilai ekstrem dengan batas yang sama seperti saat pelatihan, lalu menyimpan baris tersebut pada \textit{buffer} berukuran $W$.
-  \item Setiap ada cuplikan baru, dan paling cepat setiap 0,3~s, program menormalisasi isi \textit{buffer} memakai parameter dari data latih dan menghitung probabilitas $\hat{y}$.
-  \item Program merata-ratakan probabilitas dalam 4,5 detik terakhir menjadi $\bar{y}$ untuk mengurangi keputusan yang berubah-ubah.
-  \item Program menentukan kelas dengan histeresis, lalu menampilkan hasil pada terminal dan mencatat waktu, $\hat{y}$, $\bar{y}$, label sebenarnya, serta latensi ke berkas CSV.
+  \item Pada setiap detak jam berlaju $f_{s}$, program mengambil kecepatan, RPM, dan kedalaman pedal gas terbaru, membulatkan kecepatan, lalu menghitung akselerasi dengan Persamaan~\ref{eq:moving-average}.
+  \item Nilai ekstrem dipotong dengan batas yang sama seperti saat pelatihan, kemudian baris tersebut disimpan ke \textit{buffer} berukuran $W$.
+  \item Setiap kali ada cuplikan baru, dengan jeda paling cepat 0,3~s, program menormalisasi isi \textit{buffer} memakai parameter dari data latih dan menghitung probabilitas $\hat{y}$.
+  \item Probabilitas selama 4,5 detik terakhir dirata-ratakan menjadi $\bar{y}$ agar keputusan tidak berubah-ubah.
+  \item Kelas ditentukan dengan histeresis. Hasilnya ditampilkan di terminal, sementara waktu, $\hat{y}$, $\bar{y}$, label sebenarnya, dan latensi dicatat ke berkas CSV.
 \end{enumerate}
 Keputusan kelas memakai dua ambang, yaitu ambang atas $\tau_{\mathrm{atas}} = 0{,}85$ dan ambang bawah $\tau_{\mathrm{bawah}} = 0{,}50$, dengan aturan berikut:
 \begin{enumerate}
-  \item Jika status saat ini normal, status berubah menjadi ugal-ugalan hanya ketika $\bar{y}$ melebihi 0,85.
-  \item Jika status saat ini ugal-ugalan, status kembali menjadi normal hanya ketika $\bar{y}$ turun di bawah 0,50.
-  \item Selain kedua kondisi tersebut, status tidak berubah.
+  \item Dari status normal, status baru berganti menjadi ugal-ugalan setelah $\bar{y}$ melampaui 0,85.
+  \item Dari status ugal-ugalan, status baru kembali normal setelah $\bar{y}$ turun di bawah 0,50.
+  \item Di luar kedua kondisi itu, status dipertahankan.
 \end{enumerate}
-Aturan dua ambang ini disebut histeresis. Tanpa histeresis, status dapat berganti-ganti pada setiap prediksi ketika $\bar{y}$ berada di sekitar satu ambang. Kedua ambang dapat disesuaikan pada data validasi jika model masih condong ke satu kelas.
+Aturan dua ambang ini dinamakan histeresis. Tanpanya, status dapat berganti-ganti pada setiap prediksi ketika $\bar{y}$ berada di sekitar satu ambang. Kedua ambang boleh disesuaikan pada data validasi bila model masih condong ke satu kelas.
 
-Pengujian memakai sesi mengemudi baru yang tidak termasuk dalam dataset pelatihan. Pengemudi menjalankan sesi normal dan sesi ugal-ugalan dengan kriteria yang sama seperti saat pengambilan data. Label sebenarnya mengikuti jenis sesi yang dijalankan.
+Pengujian memakai sesi mengemudi baru yang tidak termasuk dalam dataset pelatihan. Pengemudi menjalankan sesi normal dan sesi ugal-ugalan dengan kriteria yang sama seperti saat pengambilan data, dan label sebenarnya mengikuti jenis sesi yang dijalankan.
 
-Pengujian mengukur tiga hal. Pertama, kebenaran prediksi dihitung dengan mencocokkan kelas hasil prediksi dengan label sesi, lalu hasilnya disajikan dalam \textit{confusion matrix}. Kedua, latensi total setiap prediksi dihitung dari waktu \textit{buffer} diambil sampai prediksi keluar:
+Ada tiga hal yang diukur. Pertama, kebenaran prediksi: kelas hasil prediksi dicocokkan dengan label sesi, lalu disajikan dalam \textit{confusion matrix}. Kedua, latensi total setiap prediksi, dihitung sejak \textit{buffer} diambil sampai prediksi keluar:
 \begin{equation}
   T_{\mathrm{total}} = T_{\mathrm{pra}} + T_{\mathrm{inf}}
   \label{eq:met-latensi}
 \end{equation}
-dengan $T_{\mathrm{pra}}$ adalah waktu normalisasi dan pembentukan jendela, dan $T_{\mathrm{inf}}$ adalah waktu inferensi model. Sistem memenuhi syarat \textit{real-time} jika $T_{\mathrm{total}}$ tidak melebihi selang antara dua prediksi dan tidak lebih dari 0,3~s. Penelitian ini melaporkan nilai rata-rata dan nilai maksimum $T_{\mathrm{total}}$. Ketiga, pengujian mengukur waktu deteksi, yaitu selang antara awal sesi ugal-ugalan dan saat status pertama kali berubah menjadi ugal-ugalan. Waktu deteksi mencakup panjang jendela, perataan probabilitas, dan ambang histeresis, sehingga nilainya lebih besar daripada latensi komputasi.
+dengan $T_{\mathrm{pra}}$ adalah waktu normalisasi dan pembentukan jendela, dan $T_{\mathrm{inf}}$ adalah waktu inferensi model. Syarat \textit{real-time} terpenuhi bila $T_{\mathrm{total}}$ tidak melebihi selang antara dua prediksi dan tidak lebih dari 0,3~s. Nilai rata-rata dan nilai maksimum $T_{\mathrm{total}}$ sama-sama dilaporkan. Ketiga, waktu deteksi, yakni selang antara awal sesi ugal-ugalan dan saat status pertama kali berubah menjadi ugal-ugalan. Panjang jendela, perataan probabilitas, dan ambang histeresis ikut tercakup di dalamnya, sehingga waktu deteksi lebih besar daripada latensi komputasi.
 
 \subsection{\textit{Testing} pada Mobil melalui OBD-II}
 \label{subsec:uji-mobil}
-Tahap ini menguji model pada mobil nyata. Adaptor ELM327 dipasang pada port OBD-II mobil uji. Peneliti memasangkan (\textit{pairing}) laptop dengan adaptor melalui Bluetooth, lalu program Python membuka koneksi RFCOMM ke adaptor tersebut. Program klasifikasi bekerja dengan langkah berikut.
+Tahap ini menguji model pada mobil sungguhan. Adaptor ELM327 dipasang di port OBD-II mobil uji, laptop dipasangkan (\textit{pairing}) dengan adaptor melalui Bluetooth, lalu program Python membuka koneksi RFCOMM ke adaptor tersebut. Program klasifikasi bekerja sebagai berikut.
 \begin{enumerate}
   \item Program menginisialisasi ELM327 dan meminta PID 00, 20, dan 40 pada mode 01 untuk mengetahui PID yang didukung mobil uji.
-  \item Program membaca PID 0D, 0C, dan 49 secara bergantian dengan akhiran \texttt{1} (\texttt{010D1}, \texttt{010C1}, \texttt{01491}) agar ELM327 berhenti menunggu setelah menerima satu jawaban ECU. Pemindaian awal saat mesin \textit{idle} mencapai 10,3~Hz dengan waktu satu siklus rata-rata 97,1 ms. Peneliti mengulang pengukuran ini sambil berkendara untuk memastikan laju tetap di atas 10~Hz.
-  \item Saat pengujian, program meminta ketiga PID secara berurutan dan mencatat waktu tiba setiap jawaban. Pada setiap detak 10~Hz, program mengambil nilai terbaru dari ketiga PID. Jika salah satu nilai lebih tua dari 0,6~s, program melewati detak tersebut.
-  \item Program mengoreksi PID 49 dengan Persamaan~\ref{eq:koreksi-pedal}, menghitung akselerasi dengan Persamaan~\ref{eq:moving-average}, memotong nilai ekstrem, menormalisasi data memakai parameter dari data latih, lalu mengisi \textit{buffer} berukuran $W$.
-  \item Prediksi, perataan probabilitas, dan keputusan histeresis memakai cara yang sama dengan pengujian di BeamNG.
+  \item PID 0D, 0C, dan 49 dibaca bergantian dengan akhiran \texttt{1} (\texttt{010D1}, \texttt{010C1}, \texttt{01491}) agar ELM327 berhenti menunggu setelah menerima satu jawaban ECU. Pada pemindaian awal saat mesin \textit{idle}, laju yang dicapai 10,3~Hz dengan waktu rata-rata 97,1 ms per siklus. Pengukuran ini akan diulang sambil berkendara untuk memastikan laju tetap di atas 10~Hz.
+  \item Selama pengujian, ketiga PID diminta secara berurutan dan waktu tiba setiap jawaban dicatat. Pada tiap detak 10~Hz, program mengambil nilai terbaru dari ketiganya. Jika salah satu nilai lebih tua dari 0,6~s, detak itu dilewati. PID 04 (beban mesin) dibaca sekali tiap lima siklus agar laju ketiga PID inti tidak turun. Nilainya hanya direkam dan tidak masuk ke model.
+  \item PID 49 dikoreksi dengan Persamaan~\ref{eq:koreksi-pedal}, akselerasi dihitung dengan Persamaan~\ref{eq:moving-average}, nilai ekstrem dipotong, dan data dinormalisasi memakai parameter dari data latih sebelum mengisi \textit{buffer} berukuran $W$.
+  \item Prediksi, perataan probabilitas, dan keputusan histeresis dijalankan dengan cara yang sama seperti pada pengujian di BeamNG.
 \end{enumerate}
 
-Pengujian dilakukan di area tertutup yang bebas dari kendaraan dan pejalan kaki lain, dengan izin pengelola area. Sesi normal berisi akselerasi dan pengereman yang lembut serta kecepatan yang stabil. Sesi agresif terkendali berisi akselerasi penuh dari kondisi berhenti, pengereman keras, serta akselerasi dan pengereman yang berulang, dengan batas kecepatan yang disepakati bersama pembimbing. Pengemudi memakai sabuk pengaman, dan orang kedua di kursi penumpang menjalankan laptop agar pengemudi tetap fokus. Label sebenarnya mengikuti jenis sesi yang dijalankan.
+Lokasi pengujian adalah area tertutup yang bebas dari kendaraan dan pejalan kaki lain, dengan izin dari pengelolanya. Sesi normal berisi akselerasi dan pengereman yang lembut serta kecepatan yang stabil. Sesi agresif terkendali berisi akselerasi penuh dari posisi berhenti, pengereman keras, serta akselerasi dan pengereman berulang, dengan batas kecepatan yang disepakati bersama dosen pembimbing. Pengemudi mengenakan sabuk pengaman, dan orang kedua di kursi penumpang mengoperasikan laptop supaya pengemudi tetap fokus. Label sebenarnya mengikuti jenis sesi yang dijalankan.
 
-Kecepatan di area tertutup lebih rendah daripada kecepatan di simulator. Hasil pengujian di mobil juga menunjukkan seberapa jauh keputusan model bergantung pada kecepatan. Pengujian ini mengukur kebenaran prediksi, latensi, dan waktu deteksi dengan cara yang sama seperti pengujian di BeamNG.
+Kecepatan di area tertutup lebih rendah dibandingkan di simulator, dan hasil uji mobil sekaligus memperlihatkan sejauh mana keputusan model bergantung pada kecepatan. Kebenaran prediksi, latensi, dan waktu deteksi diukur dengan cara yang sama seperti pada pengujian di BeamNG.
 
 \subsection{Evaluasi Model}
-Evaluasi menilai model pada empat sumber data, yaitu data uji hasil pembagian per blok, sesi uji simulator yang tidak dipakai saat pelatihan, pengujian \textit{real-time} di BeamNG, dan pengujian di mobil. Evaluasi memakai \textit{confusion matrix} dengan ugal-ugalan sebagai kelas positif, lalu menghitung akurasi, presisi, \textit{recall}, dan \textit{F1-score} dengan Persamaan~\ref{eq:akurasi}, \ref{eq:presisi}, \ref{eq:recall}, dan \ref{eq:f1}, serta AUC. Presisi dan \textit{recall} dihitung untuk kedua kelas karena kecondongan model ke satu kelas hanya terlihat jika kedua kelas dinilai terpisah. \textit{Recall} kelas ugal-ugalan yang rendah menunjukkan banyak perilaku berbahaya yang lolos, sedangkan presisi kelas ugal-ugalan yang rendah menunjukkan banyak pengemudi normal yang salah ditandai.
+Model dievaluasi pada empat sumber data: data uji hasil pembagian per blok, sesi uji simulator yang tidak dipakai saat pelatihan, pengujian \textit{real-time} di BeamNG, dan pengujian di mobil. Dengan ugal-ugalan sebagai kelas positif, \textit{confusion matrix} disusun, lalu akurasi, presisi, \textit{recall}, dan \textit{F1-score} dihitung dengan Persamaan~\ref{eq:akurasi}, \ref{eq:presisi}, \ref{eq:recall}, dan \ref{eq:f1}, ditambah AUC. Presisi dan \textit{recall} dihitung untuk kedua kelas, sebab kecondongan model ke satu kelas baru terlihat jika keduanya dinilai terpisah. \textit{Recall} kelas ugal-ugalan yang rendah berarti banyak perilaku berbahaya lolos. Presisi kelas ugal-ugalan yang rendah berarti banyak pengemudi normal salah ditandai.
 
-Selain metrik kinerja, evaluasi memuat tiga analisis tambahan:
+Di luar metrik kinerja, evaluasi juga mencakup tiga analisis tambahan:
 \begin{enumerate}
-  \item \textbf{Ablasi fitur:} model dilatih ulang tanpa fitur tertentu, misalnya tanpa akselerasi atau tanpa posisi \textit{throttle}, untuk mengetahui kontribusi setiap fitur.
-  \item \textbf{Analisis daya pisah fitur:} AUC setiap fitur tunggal dihitung untuk melihat fitur mana yang paling menentukan keputusan model, dan untuk memeriksa apakah model bergantung pada fitur yang dapat menjadi pengganggu.
-  \item \textbf{Pemeriksaan sebaran data mobil:} sebaran setiap fitur pada data mobil diperiksa terhadap rentang data latih, untuk melihat apakah data mobil berada di luar rentang yang pernah dilihat model.
+  \item \textbf{Ablasi fitur:} model dilatih ulang tanpa fitur tertentu, misalnya tanpa akselerasi atau tanpa kedalaman pedal gas, untuk mengetahui sumbangan tiap fitur.
+  \item \textbf{Analisis daya pisah fitur:} AUC tiap fitur tunggal dihitung untuk mengetahui fitur yang paling menentukan keputusan model, sekaligus memeriksa apakah model bersandar pada fitur yang berpotensi menjadi pengganggu.
+  \item \textbf{Pemeriksaan sebaran data mobil:} sebaran tiap fitur pada data mobil dibandingkan dengan rentang data latih untuk melihat apakah data mobil jatuh di luar rentang yang pernah dilihat model.
 \end{enumerate}
 
-Alur penelitian pada Gambar~\ref{fig:urutan} menetapkan bahwa model diterima sebagai model final jika memenuhi kriteria. Penelitian ini menetapkan lima kriteria pada Tabel~\ref{tab:kriteria}, dan model harus memenuhi kelimanya.
+Menurut alur pada Gambar~\ref{fig:urutan}, model baru diterima sebagai model final bila memenuhi kriteria. Lima kriteria ditetapkan pada Tabel~\ref{tab:kriteria}, dan model harus memenuhi kelimanya.
 
 \begin{table}[H]
   \centering
@@ -327,12 +327,12 @@ Alur penelitian pada Gambar~\ref{fig:urutan} menetapkan bahwa model diterima seb
   \end{tabular}
 \end{table}
 
-Target pada mobil lebih rendah daripada target pada simulator karena model belum pernah melihat data mobil saat pelatihan. Jika seluruh kriteria terpenuhi, model disimpan sebagai model final. Jika salah satu kriteria belum terpenuhi, peneliti memperbaiki sistem sesuai kriteria yang gagal, lalu mengulang tahap \textit{training}. Perbaikan yang dapat dilakukan adalah:
+Target untuk mobil dibuat lebih rendah daripada target simulator karena model belum pernah melihat data mobil selama pelatihan. Model yang memenuhi seluruh kriteria disimpan sebagai model final. Jika ada kriteria yang belum terpenuhi, penulis memperbaiki sistem sesuai kriteria yang gagal, lalu mengulang tahap \textit{training}. Perbaikan yang mungkin dilakukan antara lain:
 \begin{enumerate}
-  \item menambah sesi rekaman pada kelas yang \textit{recall}-nya rendah,
-  \item mengubah bobot kelas atau ambang $\tau_{\mathrm{atas}}$ dan $\tau_{\mathrm{bawah}}$ jika model condong ke satu kelas,
-  \item mengubah durasi jendela atau ukuran perataan akselerasi jika pola berkendara tidak tertangkap dengan baik,
-  \item menambah fitur dari PID lain yang didukung mobil uji, atau menyesuaikan rentang kecepatan data latih, jika kinerja pada mobil jauh di bawah kinerja pada simulator,
-  \item mengubah \textit{dropout}, jumlah filter, atau jumlah unit LSTM jika terjadi \textit{overfitting},
-  \item memperkecil model jika latensi melebihi 0,3~s.
+  \item menambah sesi rekaman untuk kelas yang \textit{recall}-nya rendah,
+  \item mengubah bobot kelas atau ambang $\tau_{\mathrm{atas}}$ dan $\tau_{\mathrm{bawah}}$ bila model condong ke satu kelas,
+  \item mengubah durasi jendela atau ukuran perataan akselerasi bila pola berkendara kurang tertangkap,
+  \item menambah fitur dari PID lain yang didukung mobil uji, atau menyesuaikan rentang kecepatan data latih, bila kinerja di mobil jauh di bawah kinerja di simulator,
+  \item mengubah \textit{dropout}, jumlah filter, atau jumlah unit LSTM bila terjadi \textit{overfitting},
+  \item memperkecil model bila latensi melebihi 0,3~s.
 \end{enumerate}

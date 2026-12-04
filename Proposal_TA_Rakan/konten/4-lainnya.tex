@@ -3,39 +3,39 @@
 
 \section{Hasil yang Diharapkan dari Penelitian}
 
-Dari penelitian yang akan dilakukan, diharapkan diperoleh hasil sebagai berikut:
+Penelitian ini diharapkan menghasilkan:
 \begin{enumerate}
-  \item Sistem akuisisi telemetri yang merekam data OutGauge dan MotionSim dari BeamNG.drive pada frekuensi tetap 10~Hz, beserta dataset berlabel normal dan ugal-ugalan dari beberapa sesi mengemudi.
-  \item Program akuisisi OBD-II yang membaca kecepatan, RPM, dan posisi pedal akselerator dari mobil melalui adaptor ELM327 Bluetooth, beserta hasil pengukuran laju cuplik yang tercapai.
-  \item Model hibrida CNN-BiLSTM dengan aktivasi PReLU yang memenuhi kriteria pada Tabel~\ref{tab:kriteria}, yaitu akurasi minimal 90\% dan \textit{F1-score} minimal 0,85 untuk setiap kelas pada data simulator, serta akurasi minimal 80\% dan \textit{F1-score} minimal 0,75 untuk setiap kelas pada pengujian di mobil.
-  \item Analisis kontribusi setiap fitur terhadap keputusan model.
-  \item Program klasifikasi \textit{real-time} untuk simulator dan mobil yang menghasilkan prediksi dengan latensi rata-rata tidak lebih dari 0,3~s.
+  \item Sistem akuisisi telemetri yang merekam kecepatan, RPM, dan kedalaman pedal gas dari OutGauge BeamNG.drive pada frekuensi tetap 10~Hz, lengkap dengan dataset berlabel normal dan ugal-ugalan dari beberapa sesi mengemudi.
+  \item Program akuisisi OBD-II yang membaca kecepatan, RPM, dan posisi pedal akselerator dari mobil melalui adaptor ELM327 Bluetooth, disertai hasil pengukuran laju aliran data yang dicapai.
+  \item Model hibrida CNN-BiLSTM beraktivasi PReLU yang memenuhi kriteria pada Tabel~\ref{tab:kriteria}: akurasi minimal 90\% dan \textit{F1-score} minimal 0,85 untuk setiap kelas pada data simulator, serta akurasi minimal 80\% dan \textit{F1-score} minimal 0,75 untuk setiap kelas pada pengujian di mobil.
+  \item Analisis sumbangan setiap fitur terhadap keputusan model.
+  \item Program klasifikasi \textit{real-time} untuk simulator dan mobil dengan latensi rata-rata tidak lebih dari 0,3~s.
 \end{enumerate}
 
 \section{Hasil Pendahuluan}
 
-Sejauh ini penulis sudah melatih tiga model di simulator. Model pertama adalah model dasar dengan aktivasi LeakyReLU (Subbab~\ref{subsec:model-dasar}). Dua model berikutnya, Percobaan 1 dan Percobaan 2, memakai susunan lapisan pada Tabel~\ref{tab:arsitektur}, \textit{hyperparameter} awal pada Tabel~\ref{tab:hyperparameter}, dan pembagian data per blok. Ketiganya dilatih sebelum rencana pengujian di mobil ditetapkan, sehingga masih memakai data 10~Hz dan jendela 30 cuplikan. Percobaan 1 dan 2 mengambil fitur dari OutGauge dan MotionSim, dengan data, fitur, dan penyaringan yang berbeda seperti dirangkum pada Tabel~\ref{tab:kondisi-percobaan}.
+Sejauh ini penulis sudah melatih empat model di simulator. Model pertama adalah model dasar dengan aktivasi LeakyReLU (Subbab~\ref{subsec:model-dasar}). Tiga model berikutnya, Percobaan 1, 2, dan 3, memakai susunan lapisan pada Tabel~\ref{tab:arsitektur}, \textit{hyperparameter} awal pada Tabel~\ref{tab:hyperparameter}, dan pembagian data per blok. Model dasar dan Percobaan 1--2 dilatih sebelum rencana pengujian di mobil ditetapkan. Percobaan 3 dilatih setelah pemindaian OBD-II (Subbab~\ref{subsec:hasil-obd}) dan hanya memakai fitur yang tersedia di mobil uji. Percobaan 1 dan 2 mengambil fitur dari OutGauge dan MotionSim, dengan data, fitur, dan penyaringan yang berbeda seperti dirangkum pada Tabel~\ref{tab:kondisi-percobaan}.
 
 \begin{table}[H]
   \centering
-  \caption{Kondisi kedua percobaan awal}
+  \caption{Kondisi percobaan awal}
   \label{tab:kondisi-percobaan}
   \small
-  \begin{tabular}{|p{3.6cm}|p{5cm}|p{5cm}|}
+  \begin{tabular}{|p{2.6cm}|p{3.6cm}|p{3.6cm}|p{3.6cm}|}
     \hline
-    \textbf{Aspek} & \textbf{Percobaan 1} & \textbf{Percobaan 2} \\
+    \textbf{Aspek} & \textbf{Percobaan 1} & \textbf{Percobaan 2} & \textbf{Percobaan 3} \\
     \hline
-    Jumlah fitur & 8: kecepatan, RPM, gigi, pedal gas, pedal rem, akselerasi longitudinal dan lateral, laju yaw & 11: delapan fitur tersebut ditambah sudut kemudi hasil estimasi dan dua turunannya \\
+    Jumlah fitur & 8: kecepatan, RPM, gigi, pedal gas, pedal rem, akselerasi longitudinal dan lateral, laju yaw & 11: delapan fitur tersebut ditambah sudut kemudi hasil estimasi dan dua turunannya & 4: kecepatan (km/jam bulat), RPM, pedal gas, akselerasi dari selisih kecepatan \\
     \hline
-    Pembacaan MotionSim & Struktur paket belum sesuai; kolom laju yaw berisi posisi vertikal kendaraan & Sesuai dokumentasi dan telah diverifikasi \\
+    Pembacaan MotionSim & Struktur paket belum sesuai; kolom laju yaw berisi posisi vertikal kendaraan & Sesuai dokumentasi dan telah diverifikasi & Tidak dipakai \\
     \hline
-    Filter kelas normal & RPM $\le$ 4000, pedal gas $\le$ 70\%, kecepatan $\le$ 120 km/jam & Tidak ada; hanya kecepatan $\ge$ 15 km/jam untuk kedua kelas \\
+    Filter kelas normal & RPM $\le$ 4000, pedal gas $\le$ 70\%, kecepatan $\le$ 120 km/jam & Tidak ada; hanya kecepatan $\ge$ 15 km/jam untuk kedua kelas & Sama dengan percobaan 2 \\
     \hline
-    Data & Sekitar 5.000 baris per kelas & 4.536 baris normal, 4.670 baris ugal-ugalan; satu sesi per kelas \\
+    Data & Sekitar 5.000 baris per kelas & 4.536 baris normal, 4.670 baris ugal-ugalan; satu sesi per kelas & Rekaman model dasar: 4.584 baris normal, 4.884 baris ugal-ugalan; satu sesi per kelas, sekitar 9~Hz \\
     \hline
-    Pengemudi & 1 (peneliti) & 1 (peneliti) \\
+    Pengemudi & 1 (penulis) & 1 (penulis) & 1 (penulis) \\
     \hline
-    Data uji & 249 jendela & 213 jendela \\
+    Data uji & 249 jendela & 213 jendela & 248 jendela \\
     \hline
   \end{tabular}
 \end{table}
@@ -75,7 +75,7 @@ Kurva pelatihan memperlihatkan model hampir tidak belajar. Selama 19 \textit{epo
 Dibandingkan model dasar, Percobaan 1 membuang \textit{jerk}, mengambil akselerasi longitudinal dan lateral serta laju yaw dari MotionSim, memperkecil ukuran lapisan sesuai Tabel~\ref{tab:arsitektur}, dan mengganti LeakyReLU dengan PReLU.
 
 \subsection{Percobaan 1}
-Tabel~\ref{tab:cm-1} dan Tabel~\ref{tab:metrik-1} menunjukkan hasil Percobaan 1 pada data uji. Model mencapai akurasi 88\%. Seluruh jendela normal dikenali dengan benar, tetapi 29 dari 144 jendela ugal-ugalan (20\%) diprediksi normal. Artinya, satu dari lima kejadian ugal-ugalan lolos tanpa terdeteksi.
+Hasil Percobaan 1 pada data uji ditunjukkan oleh Tabel~\ref{tab:cm-1} dan Tabel~\ref{tab:metrik-1}. Akurasinya 88\%. Semua jendela normal dikenali dengan benar, tetapi 29 dari 144 jendela ugal-ugalan (20\%) diprediksi normal. Satu dari lima kejadian ugal-ugalan lolos tanpa terdeteksi.
 
 \begin{table}[H]
   \centering
@@ -109,10 +109,10 @@ Tabel~\ref{tab:cm-1} dan Tabel~\ref{tab:metrik-1} menunjukkan hasil Percobaan 1 
   \end{tabular}
 \end{table}
 
-Kurva pelatihan memperlihatkan akurasi latih mendekati 99,7\% sementara \textit{loss} validasi naik kembali setelah sekitar \textit{epoch} ke-8, yang menandakan \textit{overfitting}. AUC validasi terbaik sudah tercapai pada \textit{epoch} pertama, sehingga bobot yang dipakai untuk pengujian berasal dari model yang baru dilatih satu \textit{epoch}. Konvergensi secepat ini sejalan dengan filter kelas normal. Karena baris normal dengan RPM, pedal gas, atau kecepatan tinggi dibuang, kelas normal secara konstruksi tidak pernah memiliki nilai tersebut, dan model cukup mengenali batas filter. Pemeriksaan berikutnya juga menemukan bahwa struktur paket MotionSim belum terbaca dengan benar, sehingga kolom laju yaw sebenarnya berisi koordinat posisi vertikal kendaraan.
+Kurva pelatihan memperlihatkan akurasi latih mendekati 99,7\%, sementara \textit{loss} validasi kembali naik setelah kira-kira \textit{epoch} ke-8, tanda terjadinya \textit{overfitting}. AUC validasi terbaik sudah dicapai pada \textit{epoch} pertama, jadi bobot yang dipakai untuk pengujian berasal dari model yang baru berlatih satu \textit{epoch}. Konvergensi secepat itu sejalan dengan adanya filter kelas normal. Baris normal dengan RPM, pedal gas, atau kecepatan tinggi sudah dibuang, sehingga kelas normal memang tidak pernah memiliki nilai setinggi itu dan model cukup mengenali batas filternya. Pemeriksaan lanjutan juga menemukan bahwa struktur paket MotionSim belum terbaca dengan benar: kolom laju yaw ternyata berisi koordinat posisi vertikal kendaraan.
 
 \subsection{Percobaan 2}
-Berdasarkan temuan percobaan 1, dilakukan tiga perbaikan. Pertama, filter khusus kelas normal dihapus sehingga label hanya ditentukan oleh sesi rekaman. Kedua, pembacaan paket MotionSim diperbaiki sesuai struktur pada dokumentasi BeamNG dan diverifikasi dengan pengujian di dalam simulator. Ketiga, tiga fitur sudut kemudi ditambahkan. Tabel~\ref{tab:cm-2} dan Tabel~\ref{tab:metrik-2} menunjukkan hasilnya.
+Temuan percobaan 1 ditindaklanjuti dengan tiga perbaikan. Filter khusus kelas normal dihapus, sehingga label hanya ditentukan oleh sesi rekaman. Pembacaan paket MotionSim diperbaiki mengikuti struktur dalam dokumentasi BeamNG dan diverifikasi dengan pengujian di dalam simulator. Selain itu, tiga fitur sudut kemudi ditambahkan. Hasilnya dapat dilihat pada Tabel~\ref{tab:cm-2} dan Tabel~\ref{tab:metrik-2}.
 
 \begin{table}[H]
   \centering
@@ -146,9 +146,9 @@ Berdasarkan temuan percobaan 1, dilakukan tiga perbaikan. Pertama, filter khusus
   \end{tabular}
 \end{table}
 
-Akurasi naik dari 88\% menjadi 97\%, dan \textit{F1-score} kedua kelas naik menjadi 0,97. Pola kesalahannya juga berbalik. Tidak ada jendela ugal-ugalan yang lolos (\textit{recall} 1,00), dan kesalahan yang tersisa berupa 6 jendela normal yang ditandai ugal-ugalan. Untuk sistem pemantau keselamatan, alarm palsu semacam ini lebih dapat diterima daripada perilaku berbahaya yang tidak terdeteksi. Kurva pelatihan tidak lagi menunjukkan \textit{loss} validasi yang naik, dan pelatihan berlangsung sekitar 37 \textit{epoch}.
+Akurasi naik dari 88\% menjadi 97\%, dan \textit{F1-score} kedua kelas menjadi 0,97. Pola kesalahannya pun berbalik. Tidak satu pun jendela ugal-ugalan lolos (\textit{recall} 1,00), dan kesalahan yang tersisa berupa 6 jendela normal yang ditandai ugal-ugalan. Bagi sistem pemantau keselamatan, alarm palsu seperti ini lebih dapat diterima daripada perilaku berbahaya yang tidak terdeteksi. Kurva pelatihan tidak lagi memperlihatkan \textit{loss} validasi yang naik, dan pelatihan berjalan sekitar 37 \textit{epoch}.
 
-Untuk melihat fitur yang paling menentukan, dihitung AUC setiap fitur tunggal pada dataset percobaan 2. Tabel~\ref{tab:auc-fitur} menunjukkan hasilnya. Untuk fitur yang bertanda, yaitu akselerasi, laju yaw, dan fitur kemudi, AUC dihitung dari nilai mutlaknya atau dari simpangan bakunya dalam satu jendela, karena belok ke kiri dan ke kanan sama-sama dapat menandakan perilaku ugal-ugalan.
+Untuk mengetahui fitur yang paling menentukan, penulis menghitung AUC setiap fitur tunggal pada dataset percobaan 2 (Tabel~\ref{tab:auc-fitur}). Fitur yang bertanda, yaitu akselerasi, laju yaw, dan fitur kemudi, dihitung dari nilai mutlaknya atau dari simpangan bakunya dalam satu jendela, karena belok ke kiri maupun ke kanan sama-sama dapat menandakan perilaku ugal-ugalan.
 
 \begin{table}[H]
   \centering
@@ -180,13 +180,13 @@ Untuk melihat fitur yang paling menentukan, dihitung AUC setiap fitur tunggal pa
   \end{tabular}
 \end{table}
 
-Putaran mesin dan posisi gigi menjadi pembeda terkuat. Pada sesi normal, 54\% cuplikan berada pada gigi 7, sedangkan pada sesi ugal-ugalan sebagian besar cuplikan berada pada gigi 3 sampai 5 dengan putaran mesin yang lebih tinggi. Hal ini sesuai dengan indikator perilaku agresif pada BAB II. Fitur gerak lateral dan kemudi tidak membedakan kelas melalui nilai sesaatnya, tetapi melalui variasinya dalam satu jendela, yang merupakan jenis pola yang ditangkap oleh lapisan konvolusi dan LSTM.
+Putaran mesin dan posisi gigi muncul sebagai pembeda terkuat. Di sesi normal, 54\% cuplikan berada pada gigi 7. Di sesi ugal-ugalan, sebagian besar cuplikan berada pada gigi 3 sampai 5 dengan putaran mesin yang lebih tinggi. Temuan ini sejalan dengan indikator perilaku agresif pada BAB II. Fitur gerak lateral dan kemudi membedakan kelas lewat variasinya dalam satu jendela, dan pola variasi seperti inilah yang ditangkap oleh lapisan konvolusi dan LSTM.
 
-Model final memakai empat fitur inti pada Tabel~\ref{tab:fitur}, karena mobil uji hanya menyediakan data melalui OBD-II. Tiga fitur inti, yaitu putaran mesin (AUC 0,93), kecepatan (0,70), dan kedalaman pedal gas (0,70), sudah membedakan kelas pada dataset percobaan 2. Nilai AUC akselerasi longitudinal sebesar 0,78 berasal dari MotionSim, sehingga daya pisah akselerasi hasil selisih kecepatan perlu diukur ulang. Posisi gigi dengan AUC 0,80 tidak termasuk fitur inti karena mobil uji tidak menyediakan PID A4 (Subbab~\ref{subsec:hasil-obd}).
+Model final memakai empat fitur inti pada Tabel~\ref{tab:fitur} karena data mobil uji hanya dapat diambil melalui OBD-II. Tiga di antaranya, yaitu putaran mesin (AUC 0,93), kecepatan (0,70), dan kedalaman pedal gas (0,70), sudah mampu membedakan kelas pada dataset percobaan 2. AUC akselerasi longitudinal sebesar 0,78 dihitung dari data MotionSim, sehingga daya pisah akselerasi hasil selisih kecepatan masih perlu diukur ulang. Posisi gigi (AUC 0,80) tidak dijadikan fitur inti karena mobil uji tidak menyediakan PID A4 (Subbab~\ref{subsec:hasil-obd}).
 
 \subsection{Pemindaian OBD-II pada Mobil Uji}
 \label{subsec:hasil-obd}
-Peneliti memindai port OBD-II mobil uji pada 2 Desember 2026 pukul 11.54 WIB untuk memeriksa apakah fitur inti pada Tabel~\ref{tab:fitur} dapat dibaca dari mobil, dan untuk mengukur laju cuplik $f_{s}$ yang tercapai. Mobil uji bermesin bensin. Pemindaian memakai adaptor ELM327 v1.5 dengan koneksi Bluetooth Classic (RFCOMM). Program pemindai Python berjalan di laptop Windows. Selama pemindaian, mesin menyala dalam kondisi \textit{idle} dan mobil diam. Tabel~\ref{tab:obd-konfigurasi} merangkum konfigurasi pengujian.
+Penulis memindai port OBD-II mobil uji pada 2 Desember 2026 pukul 11.54 WIB. Pemindaian ini punya dua tujuan: memeriksa apakah fitur inti pada Tabel~\ref{tab:fitur} dapat dibaca dari mobil, dan mengukur laju aliran data $f_{s}$ yang dapat dicapai. Mobil uji bermesin bensin. Pemindaian memakai adaptor ELM327 v1.5 dengan koneksi Bluetooth Classic (RFCOMM) dan program pemindai Python yang berjalan di laptop Windows. Selama pemindaian, mobil diam dengan mesin menyala dalam kondisi \textit{idle}. Konfigurasi pengujian dirangkum pada Tabel~\ref{tab:obd-konfigurasi}.
 
 \begin{table}[H]
   \centering
@@ -212,7 +212,7 @@ Peneliti memindai port OBD-II mobil uji pada 2 Desember 2026 pukul 11.54 WIB unt
   \end{tabular}
 \end{table}
 
-Program mengirim perintah 0100, 0120, dan 0140. ECU membalas setiap perintah dengan \textit{bitmap} 32 bit yang menandai PID yang didukung pada rentang tersebut. Gambar~\ref{fig:obd-koneksi} memperlihatkan keluaran program, dan Tabel~\ref{tab:obd-bitmap} merangkum hasilnya. Bit terakhir \textit{bitmap} 0140 bernilai 0, sehingga ECU tidak mendukung PID 60 ke atas. Akibatnya, PID A4 (posisi gigi) tidak tersedia pada mobil ini.
+Program mengirim perintah 0100, 0120, dan 0140, dan ECU membalas masing-masing dengan \textit{bitmap} 32 bit yang menandai PID yang didukung pada rentang tersebut. Keluaran program tampak pada Gambar~\ref{fig:obd-koneksi}, dan ringkasannya ada di Tabel~\ref{tab:obd-bitmap}. Bit terakhir \textit{bitmap} 0140 bernilai 0, artinya ECU tidak mendukung PID 60 ke atas. PID A4 (posisi gigi) dengan demikian tidak tersedia pada mobil ini.
 
 \begin{figure}[H]
   \centering
@@ -241,7 +241,7 @@ Program mengirim perintah 0100, 0120, dan 0140. ECU membalas setiap perintah den
   \end{tabular}
 \end{table}
 
-ECU menjawab 30 PID. Program membaca nilai setiap PID untuk memastikan ECU mengembalikan data, bukan sekadar menandai bit dukungan. Gambar~\ref{fig:obd-parameter} memperlihatkan daftar lengkapnya. Tabel~\ref{tab:obd-parameter} memuat sepuluh PID yang relevan bagi model. Dua puluh PID sisanya berisi data diagnostik, seperti suhu cairan pendingin (94~$^{\circ}$C), \textit{fuel trim}, dan status DTC (MIL mati, 0 DTC).
+ECU menjawab 30 PID. Program juga membaca nilai setiap PID untuk memastikan ECU benar-benar mengembalikan data, tidak sekadar menandai bit dukungan. Daftar lengkapnya terlihat pada Gambar~\ref{fig:obd-parameter}, sedangkan sepuluh PID yang relevan bagi model dimuat di Tabel~\ref{tab:obd-parameter}. Dua puluh PID lainnya berisi data diagnostik, seperti suhu cairan pendingin (94~$^{\circ}$C), \textit{fuel trim}, dan status DTC (MIL mati, 0 DTC).
 
 \begin{figure}[H]
   \centering
@@ -263,13 +263,13 @@ ECU menjawab 30 PID. Program membaca nilai setiap PID untuk memastikan ECU menge
     \hline
     0D & Inti & Kecepatan kendaraan & 0 km/jam & 87 ms \\
     \hline
-    11 & Inti & Posisi katup \textit{throttle} & 15,29\% & 104 ms \\
+    49 & Inti & Posisi pedal akselerator D & 15,69\% & 128 ms \\
+    \hline
+    11 & Alternatif & Posisi katup \textit{throttle} & 15,29\% & 104 ms \\
     \hline
     45 & Alternatif & Posisi \textit{throttle} relatif & 5,88\% & 60 ms \\
     \hline
     47 & Alternatif & Posisi \textit{throttle} absolut B & 15,29\% & 88 ms \\
-    \hline
-    49 & Alternatif & Posisi pedal akselerator D & 15,69\% & 128 ms \\
     \hline
     4A & Alternatif & Posisi pedal akselerator E & 31,76\% & 66 ms \\
     \hline
@@ -282,20 +282,20 @@ ECU menjawab 30 PID. Program membaca nilai setiap PID untuk memastikan ECU menge
   \end{tabular}
 \end{table}
 
-Mobil uji mendukung PID 49. Sesuai rencana pada BAB III, PID 49 menggantikan PID 11 sebagai sumber fitur posisi \textit{throttle}, karena PID 49 mengukur injakan pedal pengemudi, sedangkan PID 11 mengukur bukaan katup yang juga diatur ECU. Saat pedal dilepas, PID 49 tetap bernilai 15,69\%, sedangkan pedal gas di simulator bernilai 0\%. Program mengoreksi nilai ini dengan Persamaan~\ref{eq:koreksi-pedal} agar rentangnya setara dengan simulator. Nilai PID 4A (31,76\%) kira-kira dua kali PID 49, yang menunjukkan bahwa keduanya berasal dari dua sensor pada pedal yang sama.
+Mobil uji mendukung PID 49. Sesuai rencana pada BAB III, PID 49 menggantikan PID 11 sebagai sumber fitur kedalaman pedal gas, karena PID 49 mengukur injakan pedal pengemudi, sedangkan PID 11 mengukur bukaan katup yang turut diatur ECU. Dalam keadaan pedal dilepas, PID 49 tetap menunjukkan 15,69\%, sementara pedal gas di simulator bernilai 0\%. Program mengoreksi selisih ini dengan Persamaan~\ref{eq:koreksi-pedal} agar rentangnya setara dengan simulator. Nilai PID 4A (31,76\%) kira-kira dua kali PID 49, petunjuk bahwa keduanya berasal dari dua sensor pada pedal yang sama.
 
-Setelah pemindaian, program membaca PID 0D, 0C, dan 49 secara bergantian selama 6,02~s untuk mengukur laju cuplik. Program menambahkan akhiran \texttt{1} pada setiap perintah (\texttt{010D1}, \texttt{010C1}, \texttt{01491}) agar ELM327 berhenti menunggu setelah menerima satu jawaban ECU. Gambar~\ref{fig:obd-benchmark} memperlihatkan keluaran program, dan Tabel~\ref{tab:obd-benchmark} merangkum hasilnya.
+Setelah pemindaian, program membaca PID 0D, 0C, dan 49 secara bergantian selama 6,02~s untuk mengukur laju aliran data. Setiap perintah diberi akhiran \texttt{1} (\texttt{010D1}, \texttt{010C1}, \texttt{01491}) supaya ELM327 berhenti menunggu begitu menerima satu jawaban ECU. Keluaran program ditunjukkan pada Gambar~\ref{fig:obd-benchmark}, dan hasilnya dirangkum di Tabel~\ref{tab:obd-benchmark}.
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.95\textwidth]{gambar/obd-analisis-benchmark.jpeg}
-  \caption{Keluaran program pemindai: analisis kesesuaian fitur dan pengukuran laju cuplik}
+  \caption{Keluaran program pemindai: analisis kesesuaian fitur dan pengukuran laju aliran data}
   \label{fig:obd-benchmark}
 \end{figure}
 
 \begin{table}[H]
   \centering
-  \caption{Hasil pengukuran laju cuplik tiga PID inti}
+  \caption{Hasil pengukuran laju aliran data tiga PID inti}
   \label{tab:obd-benchmark}
   \small
   \begin{tabular}{|p{5cm}|p{8.8cm}|}
@@ -308,7 +308,7 @@ Setelah pemindaian, program membaca PID 0D, 0C, dan 49 secara bergantian selama 
     \hline
     Waktu satu siklus (3 PID) & rata-rata 97,1 ms; tercepat 60,8 ms; terlama 172,3 ms \\
     \hline
-    Laju cuplik $f_{s}$ & 10,3 Hz \\
+    Laju aliran data $f_{s}$ & 10,3 Hz \\
     \hline
     Ukuran jendela $W = 3 f_{s}$ & 31 cuplikan \\
     \hline
@@ -317,7 +317,7 @@ Setelah pemindaian, program membaca PID 0D, 0C, dan 49 secara bergantian selama 
   \end{tabular}
 \end{table}
 
-Laju 10,3~Hz hampir sama dengan laju 10~Hz pada data simulator. Dengan laju ini, ukuran jendela 3~s setara dengan 31 cuplikan, dan jendela 30 cuplikan pada kedua percobaan awal hanya berbeda satu cuplikan. Berdasarkan hasil ini, peneliti menetapkan $f_{s} = 10$~Hz untuk data simulator dan data mobil, sehingga data simulator tidak perlu di-\textit{resample} dan ukuran jendela menjadi $W = 30$ cuplikan. Tabel~\ref{tab:obd-pemetaan} memetakan fitur model ke sumber datanya pada mobil uji.
+Laju 10,3~Hz nyaris sama dengan laju 10~Hz pada data simulator. Pada laju ini, jendela 3~s setara dengan 31 cuplikan, hanya selisih satu cuplikan dari jendela 30 cuplikan yang dipakai pada kedua percobaan awal. Berdasarkan hasil tersebut, penulis menetapkan $f_{s} = 10$~Hz untuk data simulator dan data mobil. Data simulator tidak perlu di-\textit{resample}, dan ukuran jendela menjadi $W = 30$ cuplikan. Pemetaan fitur model ke sumber datanya pada mobil uji tercantum di Tabel~\ref{tab:obd-pemetaan}.
 
 \begin{table}[H]
   \centering
@@ -332,11 +332,11 @@ Laju 10,3~Hz hampir sama dengan laju 10~Hz pada data simulator. Dengan laju ini,
     \hline
     Putaran mesin & PID 0C & Tersedia & Resolusi 0,25 rpm \\
     \hline
-    Posisi \textit{throttle} & PID 49 & Tersedia & Menggantikan PID 11; dikoreksi dengan Persamaan~\ref{eq:koreksi-pedal} \\
+    Kedalaman pedal gas & PID 49 & Tersedia & Menggantikan PID 11; dikoreksi dengan Persamaan~\ref{eq:koreksi-pedal} \\
     \hline
     Akselerasi longitudinal & Selisih PID 0D & Dapat dihitung & Diratakan dengan Persamaan~\ref{eq:moving-average} \\
     \hline
-    Beban mesin & PID 04 & Opsional & Dipakai Muhamad Fadzil dkk. dan Rahayu \\
+    Beban mesin & PID 04 & Direkam saja & Dipakai Muhamad Fadzil dkk. dan Rahayu, tetapi tidak ada di OutGauge, jadi bukan masukan model \\
     \hline
     Tekanan manifold & PID 0B & Opsional & Naik saat pedal diinjak penuh, turun saat \textit{engine braking} \\
     \hline
@@ -349,22 +349,103 @@ Laju 10,3~Hz hampir sama dengan laju 10~Hz pada data simulator. Dengan laju ini,
   \end{tabular}
 \end{table}
 
-Keempat fitur inti tersedia pada mobil uji. Posisi gigi (AUC 0,80 pada Tabel~\ref{tab:auc-fitur}) tidak tersedia sebagai PID, sehingga model final tidak memakainya. Pedal rem, akselerasi lateral, laju yaw, dan fitur kemudi juga tidak tersedia. Model percobaan 2 memakai sebelas fitur, termasuk fitur-fitur tersebut, sehingga peneliti tidak dapat menjalankannya pada data mobil. Model harus dilatih ulang dengan empat fitur inti.
+Keempat fitur inti tersedia pada mobil uji. Posisi gigi (AUC 0,80 pada Tabel~\ref{tab:auc-fitur}) tidak tersedia sebagai PID, sehingga model final tidak memakainya. Pedal rem, akselerasi lateral, laju yaw, dan fitur kemudi juga tidak tersedia. Model percobaan 2 bergantung pada sebelas fitur, termasuk fitur-fitur yang tidak tersedia tersebut, sehingga tidak dapat dijalankan pada data mobil. Model kemudian dilatih ulang dengan empat fitur inti pada percobaan 3.
 
-Hasil pemindaian ini memiliki empat batasan.
+Hasil pemindaian ini masih memiliki empat batasan.
 \begin{enumerate}
-  \item Semua nilai dan laju cuplik diukur saat mesin \textit{idle} dan mobil diam. Beban jaringan CAN dan waktu respons ECU dapat berubah saat berkendara, sehingga peneliti perlu mengulang pengukuran sambil mengemudi.
-  \item Satu siklus terlama memakan 172,3 ms. Jika lonjakan seperti ini sering terjadi saat berkendara, laju efektif turun di bawah 10~Hz. Program mencatat stempel waktu setiap jawaban dan melewati detak yang datanya lebih tua dari 0,6~s.
-  \item Resolusi kecepatan 1 km/jam membuat akselerasi hasil selisih kecepatan bergerigi. Perataan pada Persamaan~\ref{eq:moving-average} dan pembulatan kecepatan simulator ke km/jam bulat menyamakan perlakuan kedua sumber data.
-  \item Protokol mobil uji adalah CAN, sehingga ELM327 dapat menerima hingga enam PID dalam satu permintaan. Cara ini belum diuji dan dapat menaikkan laju cuplik sekaligus membuat ketiga fitur diukur pada waktu yang hampir sama.
+  \item Seluruh nilai dan laju aliran data diukur ketika mesin \textit{idle} dan mobil diam. Saat berkendara, beban jaringan CAN dan waktu respons ECU dapat berubah, sehingga pengukuran perlu diulang sambil mengemudi.
+  \item Siklus terlama memakan waktu 172,3 ms. Jika lonjakan seperti ini sering muncul saat berkendara, laju efektif akan turun di bawah 10~Hz. Untuk mengantisipasinya, program mencatat stempel waktu setiap jawaban dan melewati detak yang datanya berumur lebih dari 0,6~s.
+  \item Resolusi kecepatan 1 km/jam membuat akselerasi hasil selisih kecepatan bergerigi. Perataan dengan Persamaan~\ref{eq:moving-average} dan pembulatan kecepatan simulator ke km/jam bulat membuat kedua sumber data mendapat perlakuan yang sama.
+  \item Mobil uji memakai protokol CAN, sehingga ELM327 dapat menerima hingga enam PID dalam satu permintaan. Cara ini belum dicoba. Jika berhasil, laju aliran data dapat naik dan ketiga fitur terukur pada waktu yang hampir bersamaan.
 \end{enumerate}
+
+\subsection{Percobaan 3: Empat Fitur OBD-II}
+\label{subsec:percobaan-3}
+Setelah pemindaian memastikan fitur yang tersedia di mobil uji, model dilatih ulang hanya dengan empat fitur inti: kecepatan yang dibulatkan ke km/jam bulat, putaran mesin, kedalaman pedal gas, dan akselerasi longitudinal dari selisih kecepatan. Gigi, pedal rem, akselerasi lateral, laju yaw, dan fitur kemudi tidak dipakai lagi. Rekaman MotionSim percobaan 2 tidak diperlukan, sehingga penulis memakai ulang rekaman OutGauge model dasar yang sudah memuat kecepatan, RPM, dan kedalaman pedal gas. Kolom akselerasi bawaan rekaman itu dibuang. Akselerasi dihitung ulang dari kecepatan bulat dengan Persamaan~\ref{eq:moving-average} ($m = 3$) lalu dipotong pada $\pm 15$~m/s$^{2}$, dengan kode yang sama seperti pada program OBD-II. Hasil hitungan di simulator dan di mobil dicek sama untuk deret kecepatan yang sama.
+
+Setelah penyaringan kecepatan di bawah 15 km/jam, tersisa 4.584 baris normal dan 4.884 baris ugal-ugalan, masing-masing satu sesi. Rekaman lama ini dicatat setiap paket tiba, sehingga selang median antarbaris 0,110~s (sekitar 9,1~Hz), sedikit lebih lambat dari 10~Hz. Model memakai susunan lapisan pada Tabel~\ref{tab:arsitektur} dengan masukan $30 \times 4$ dan 22.865 parameter, \textit{hyperparameter} awal pada Tabel~\ref{tab:hyperparameter}, serta pembagian per blok 20~s. Hasilnya adalah 1.136 jendela latih, 248 jendela validasi, dan 248 jendela uji. Hasil pelatihan ditunjukkan pada Gambar~\ref{fig:hasil-4-fitur}, Tabel~\ref{tab:cm-3}, dan Tabel~\ref{tab:metrik-3}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{gambar/hasil-pelatihan-4-fitur.png}
+  \caption{\textit{Confusion matrix} pada data uji (kiri) dan kurva pelatihan (kanan) percobaan 3. Label \textit{racing} pada gambar adalah kelas ugal-ugalan.}
+  \label{fig:hasil-4-fitur}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{\textit{Confusion matrix} percobaan 3}
+  \label{tab:cm-3}
+  \begin{tabular}{|l|c|c|}
+    \hline
+     & \textbf{Prediksi ugal-ugalan} & \textbf{Prediksi normal} \\
+    \hline
+    \textbf{Aktual ugal-ugalan} & 136 & 4 \\
+    \hline
+    \textbf{Aktual normal} & 0 & 108 \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Metrik klasifikasi percobaan 3 pada data uji}
+  \label{tab:metrik-3}
+  \begin{tabular}{|l|c|c|c|c|}
+    \hline
+    \textbf{Kelas} & \textbf{Presisi} & \textbf{\textit{Recall}} & \textbf{\textit{F1-score}} & \textbf{Jumlah jendela} \\
+    \hline
+    Ugal-ugalan & 1,00 & 0,97 & 0,99 & 140 \\
+    \hline
+    Normal & 0,96 & 1,00 & 0,98 & 108 \\
+    \hline
+    \multicolumn{5}{|l|}{Akurasi: 0,98 \quad AUC: 0,995} \\
+    \hline
+  \end{tabular}
+\end{table}
+
+Dengan empat fitur, akurasi pada 248 jendela uji mencapai 98,4\% dan AUC 0,995. Tidak ada alarm palsu, sedangkan 4 dari 140 jendela ugal-ugalan lolos sebagai normal. Jika dipanggil sebagai fungsi TensorFlow yang sudah dikompilasi, satu jendela diproses dalam 8,7~ms di CPU laptop, jauh di bawah batas 0,3~s. Rekaman mentahnya sama dengan model dasar yang hanya mencapai 48\%. Bedanya, baris pada dataset model dasar sudah teracak sebelum dipotong menjadi jendela (hanya separuh pasangan baris yang berurutan maju dalam waktu), sehingga jendela 30 cuplikannya tidak berisi pola gerak yang sebenarnya. Percobaan 3 memakai segmentasi dan pembagian per blok, jadi setiap jendela berisi tiga detik yang benar-benar berurutan.
+
+Angka 98,4\% belum bisa dibaca sebagai kemampuan model yang sebenarnya. Kurva pelatihan memperlihatkan AUC validasi tertinggi (0,93) sudah tercapai pada \textit{epoch} ke-3. Setelah itu, \textit{loss} validasi naik dari 0,43 ke 0,84, sementara \textit{loss} latih terus turun, tanda \textit{overfitting}. Bobot yang dipakai untuk pengujian berasal dari \textit{epoch} ke-3. Akurasi validasi pun hanya 83--88\%, lebih rendah daripada akurasi uji. Data validasi dan data uji masing-masing hanya berisi tujuh blok, sehingga beberapa blok yang mudah atau sulit sudah cukup untuk menggeser hasil beberapa persen.
+
+\begin{table}[H]
+  \centering
+  \caption{AUC fitur tunggal pada dataset percobaan 3}
+  \label{tab:auc-fitur-3}
+  \small
+  \begin{tabular}{|l|l|c|}
+    \hline
+    \textbf{Fitur} & \textbf{Bentuk} & \textbf{AUC} \\
+    \hline
+    Putaran mesin & nilai per cuplikan & 0,88 \\
+    \hline
+    Putaran mesin & simpangan baku per jendela & 0,84 \\
+    \hline
+    Kecepatan & nilai per cuplikan & 0,81 \\
+    \hline
+    Kecepatan & simpangan baku per jendela & 0,81 \\
+    \hline
+    Akselerasi longitudinal & simpangan baku per jendela & 0,78 \\
+    \hline
+    Kedalaman pedal gas & nilai per cuplikan & 0,76 \\
+    \hline
+    Akselerasi longitudinal & nilai mutlak per cuplikan & 0,71 \\
+    \hline
+    Kedalaman pedal gas & simpangan baku per jendela & 0,63 \\
+    \hline
+  \end{tabular}
+\end{table}
+
+Tabel~\ref{tab:auc-fitur-3} menjawab pertanyaan yang tersisa dari percobaan 2, yaitu daya pisah akselerasi hasil selisih kecepatan. Sebagai nilai mutlak per cuplikan, AUC-nya 0,71, lebih rendah dari akselerasi MotionSim (0,78), karena pembulatan ke km/jam bulat menambah derau. Simpangan bakunya dalam satu jendela kembali ke 0,78. Artinya, akselerasi hasil selisih kecepatan tetap berguna, terutama lewat naik-turunnya dalam satu jendela, dan bentuk inilah yang dapat ditangkap lapisan konvolusi dan LSTM. Putaran mesin tetap menjadi pembeda terkuat. AUC kecepatan (0,81) lebih tinggi daripada di percobaan 2 (0,70), tetapi sebagian besar karena sesi normal tidak pernah melewati 95~km/jam sedangkan sesi ugal-ugalan mencapai 149~km/jam. Perbedaan ini bisa berasal dari rute, tidak hanya dari gaya mengemudi.
+
+Model empat fitur ini sudah dapat dijalankan pada data mobil. Program OBD-II kini langsung memuat model tersebut, tidak lagi berjalan dalam mode rekam saja, dan sudah diuji dengan simulator ECU. Sebelum dipakai di mobil, nilai $P_{\max}$ pedal perlu diukur sekali melalui mode kalibrasi program agar Persamaan~\ref{eq:koreksi-pedal} dapat diterapkan.
 
 \subsection{Keterbatasan Hasil Pendahuluan}
-Hasil percobaan 2 belum dapat dijadikan ukuran kemampuan generalisasi model, karena tiga alasan berikut.
+Hasil percobaan 2 dan 3 belum dapat dijadikan ukuran kemampuan generalisasi model. Ada tiga penyebabnya.
 \begin{enumerate}
-  \item Setiap kelas baru memiliki satu sesi rekaman, masing-masing sekitar 7,5 menit. Data latih, validasi, dan uji berasal dari blok-blok sesi yang sama, sehingga kondisinya mirip. Akurasi dan AUC validasi mencapai 1,00 sejak sekitar \textit{epoch} ke-6, yang menunjukkan bahwa data validasi terlalu mudah untuk memilih model terbaik.
-  \item Dominasi putaran mesin dan posisi gigi perlu dipastikan berasal dari perilaku pengemudi, bukan dari perbedaan mode transmisi atau kendaraan antar sesi.
-  \item Data ugal-ugalan memuat satu lonjakan akselerasi longitudinal sebesar $-18{,}9$~m/s$^{2}$ yang kemungkinan besar berasal dari tabrakan. Nilai ini sudah terpotong oleh batas $\pm 15$~m/s$^{2}$, tetapi kejadian tabrakan seharusnya tidak masuk ke dataset.
+  \item Setiap kelas baru memiliki satu sesi rekaman, masing-masing sekitar 7,5 menit. Data latih, validasi, dan uji diambil dari blok-blok sesi yang sama, sehingga kondisinya mirip. Akurasi dan AUC validasi sudah mencapai 1,00 sejak sekitar \textit{epoch} ke-6, tanda bahwa data validasi terlalu mudah untuk memilih model terbaik. Pada percobaan 3, AUC validasi justru turun setelah \textit{epoch} ke-3 sementara \textit{loss} latih terus turun.
+  \item Dominasi putaran mesin dan posisi gigi perlu dipastikan memang berasal dari perilaku pengemudi, dan tidak timbul dari perbedaan mode transmisi atau kendaraan antarsesi. Hal yang sama berlaku untuk kecepatan pada percobaan 3, karena rentang kecepatan sesi normal dan sesi ugal-ugalan sangat berbeda.
+  \item Data ugal-ugalan mengandung satu lonjakan akselerasi longitudinal sebesar $-18{,}9$~m/s$^{2}$ yang kemungkinan besar berasal dari tabrakan. Nilai itu sudah terpotong oleh batas $\pm 15$~m/s$^{2}$, tetapi kejadian tabrakan semestinya tidak masuk ke dataset.
 \end{enumerate}
 
-Langkah berikutnya adalah merekam tiga sampai lima sesi per kelas dari peneliti dan dua sampai tiga pengemudi lain, dengan rute yang berbeda serta kendaraan dan mode transmisi yang sama. Setelah itu, satu sesi utuh per kelas disisihkan sebagai data uji. Pemindaian pada Subbab~\ref{subsec:hasil-obd} sudah memastikan bahwa mobil uji menyediakan keempat fitur inti pada laju sekitar 10~Hz. Peneliti kemudian melatih ulang model dengan keempat fitur tersebut pada 10~Hz memakai beberapa \textit{seed}, mengulang pengukuran laju cuplik sambil berkendara, menguji model secara \textit{real-time} di BeamNG, lalu mengujinya pada mobil di area tertutup.
+Berikutnya, penulis akan merekam tiga sampai lima sesi per kelas dari penulis sendiri dan dua sampai tiga pengemudi lain, dengan rute yang berbeda tetapi kendaraan dan mode transmisi yang sama. Satu sesi utuh per kelas kemudian disisihkan sebagai data uji. Pemindaian pada Subbab~\ref{subsec:hasil-obd} sudah memastikan bahwa mobil uji menyediakan keempat fitur inti pada laju sekitar 10~Hz. Setelah itu, model empat fitur pada percobaan 3 dilatih ulang dengan data baru tersebut pada 10~Hz memakai beberapa \textit{seed}, laju aliran data diukur ulang sambil berkendara, model diuji secara \textit{real-time} di BeamNG, dan terakhir diuji pada mobil di area tertutup.
