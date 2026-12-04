@@ -6,29 +6,34 @@ Folder ini dibuat khusus untuk menjembatani **model hibrida CNN-BiLSTM + PReLU**
 
 ## 1. Hubungan Data Simulator (BeamNG.drive) vs Mobil Asli (OBD-II)
 
-Berdasarkan evaluasi kode dan dokumen Proposal TA:
-1. **Kondisi Model Saat Ini (`Models/features.json` — Percobaan 2 Simulator):**
-   Model awal di repositori dilatih pada frekuensi `10 Hz` (`window_size = 30`) menggunakan **11 fitur** gabungan dari protokol UDP *OutGauge* dan *MotionSim*:
-   `speed_kmh`, `rpm`, `gear`, `throttle`, `brake`, `accel_ms2`, `accel_lat`, `yaw_rate`, `steering`, `steering_speed`, `steering_accel`.
-2. **Keterbatasan Port OBD-II Standar (Tanpa Sensor IMU Tambahan):**
-   Port OBD-II standar (**SAE J1979 Mode 01**) terhubung ke ECU mesin/transmisi dan **tidak menyediakan besaran gerak lateral** (`accel_lat`, `yaw_rate`) maupun sudut kemudi (`steering`) secara standar lintas merek mobil.
-3. **Solusi pada Proposal TA (Tabel 2.1 & Tabel 3.1 — 4 Fitur Inti):**
-   Agar model yang dilatih di simulator dapat langsung dipakai di mobil asli tanpa perubahan arsitektur saat inferensi, masukan model disamakan menjadi **4 Fitur Inti** (+ fitur opsional bila terbukti didukung oleh ECU mobil uji):
+Pemindaian mobil uji (2 Des 2026, `scan_results/obd2_scan_20261202_115424.json`) menemukan 30 PID. Dari semuanya, hanya tiga besaran yang **juga** ada di BeamNG OutGauge, ditambah akselerasi yang dihitung dari selisih kecepatan. Model sekarang dilatih **hanya** dengan 4 fitur ini (`Models/features.json`):
 
-| No | Fitur Model | Sumber Simulator (BeamNG) | Sumber Mobil (OBD-II Mode `01`) | Rumus Konversi SAE J1979 | Satuan |
-|:--:|---|---|---|---|:-:|
-| 1 | `speed_kmh` | OutGauge (`speed`, dibulatkan) | **PID `0D`** (*Vehicle Speed*) | $A$ | km/jam (bulat) |
-| 2 | `rpm` | OutGauge (`rpm`) | **PID `0C`** (*Engine RPM*) | $\frac{256A + B}{4}$ | rpm |
-| 3 | `throttle` | OutGauge (`throttle`) | **PID `49`** / **`5A`** *(prioritas)* atau **PID `11`** | $\frac{100}{255}A$ | % |
-| 4 | `accel_ms2` | Selisih `speed_kmh` + MA($m$) | Selisih **PID `0D`** + MA($m$) | $\bar{a}_k = \frac{1}{m}\sum \frac{\Delta v}{\Delta t}$ | m/s² |
+| No | Fitur model | Sumber simulator (BeamNG, `telext_v3.py`) | Sumber mobil (OBD-II mode `01`) | Satuan |
+|:--:|---|---|---|:-:|
+| 1 | `speed_kmh` | OutGauge `speed` x 3,6, **dibulatkan** ke 1 km/jam | **PID `0D`** Kecepatan Kendaraan | km/jam (bulat) |
+| 2 | `rpm` | OutGauge `rpm` | **PID `0C`** Putaran Mesin | rpm |
+| 3 | `pedal_gas` | OutGauge `throttle` (input pedal gas 0..1) x 100 | **PID `49`** Posisi Pedal Akselerator D (cadangan `4A`, `5A`), dikoreksi $\theta = \frac{P-P_{min}}{P_{max}-P_{min}} \times 100\%$ | % |
+| 4 | `accel_ms2` | selisih `speed_kmh` bulat / dt, MA m=3, clip ±15 | selisih **PID `0D`** / dt, MA m=3, clip ±15 | m/s² |
 
-> **Catatan Penting Posisi Throttle vs Pedal Gas (Subbab 3.3.2 Proposal TA):**
-> - **PID `11`** (*Throttle Position*) membaca bukaan katup kupu-kupu *throttle* di mesin (pada saat *idle*, nilainya sering tidak `0%`, melainkan `11%–16%`).
-> - **PID `49`** (*Accelerator Pedal Position D*) atau **PID `5A`** (*Relative Accelerator Pedal Position*) membaca langsung **seberapa dalam kaki pengemudi menginjak pedal gas**. Jika pemindaian `obd2_pid_scanner.py` menemukan bahwa mobil uji mendukung `0x49` atau `0x5A`, gunakan PID tersebut menggantikan `0x11` karena jauh lebih setara dengan `throttle` di simulator BeamNG.drive.
+Yang **tidak** dipakai karena tidak ada di mobil uji: posisi gigi (PID `A4` tidak didukung), pedal rem, akselerasi lateral, laju yaw, sudut kemudi (MotionSim sudah dihapus dari perekam).
 
-> **Kandidat Fitur Tambahan (Bila Didukung Mobil Uji):**
-> - **Posisi Gigi (`gear` — PID `A4`):** Pada hasil pendahuluan Bab 4 (Tabel 4.6), posisi gigi memiliki daya pisah tertinggi kedua (**AUC = 0,80**) setelah RPM (**AUC = 0,93**). Program ini otomatis memindai hingga blok `01A0` untuk mengecek apakah ECU transmisi (`7E9`) mobil uji menyediakan **PID `A4`**.
-> - **Beban Mesin (`engine_load` — PID `04`):** Hampir selalu tersedia di semua mobil bensin/diesel dan dipakai pada penelitian terdahulu (Muhamad Fadzil dkk., Rahayu).
+> **Pedal gas vs katup throttle:** PID `11` (Posisi Katup Throttle) adalah bukaan katup yang diatur ECU, bukan injakan kaki. Yang setara dengan `throttle` OutGauge adalah **PID `49`** (Posisi Pedal Akselerator D). Karena itu kolomnya dinamai `pedal_gas`, dan PID `11` tidak dipilih otomatis.
+
+> **Beban mesin (`engine_load`, PID `04`):** tersedia di mobil, tetapi tidak ada di OutGauge, jadi **bukan masukan model**. `obd2_live_classifier.py` tetap merekamnya (tiap 5 siklus, ~2 Hz) ke CSV untuk dianalisis nanti. Matikan dengan `--no-engine-load`.
+
+### Kalibrasi pedal (wajib sebelum klasifikasi di mobil)
+Saat pedal dilepas, PID 49 mobil uji = 15,69 %, bukan 0 %. Ukur $P_{max}$ dengan kunci kontak **ON, mesin mati**:
+
+```powershell
+python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:0B:24:E2 --calibrate-pedal
+```
+Lepas pedal, injak penuh sampai mentok ~2 detik, lalu lepas. Hasilnya tersimpan di `OBD2_ELM327/pedal_calibration.json`. Tanpa kalibrasi, program berjalan dalam **mode log saja** (kolom `pedal_gas_raw` tetap direkam).
+
+### Rekam / klasifikasi real-time di mobil
+```powershell
+python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:0B:24:E2 --label normal
+```
+Kolom CSV (`drive_logs/obd_drive_*.csv`): `timestamp, t_rel, speed_kmh, rpm, pedal_gas_raw, pedal_gas, accel_ms2, engine_load, poll_hz, score_raw, score_smooth, style, label`. File ini bisa langsung dibaca `training/Dataset.py` (kolom yang dipakai sama).
 
 ---
 

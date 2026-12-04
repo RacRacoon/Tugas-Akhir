@@ -3,33 +3,35 @@ obd2_live_classifier.py
 Pembacaan OBD-II ELM327 secara terus-menerus + klasifikasi gaya berkendara real-time.
 
 Alur:
-  1. Thread POLLER membaca PID inti (0D kecepatan, 0C RPM, 49/5A/11 throttle,
-     opsional 04 beban mesin & A4 gigi) secepat mungkin lewat Bluetooth dan
-     menyimpan nilai terakhir beserta waktunya.
+  1. Thread POLLER membaca PID inti (0D kecepatan, 0C RPM, 49 posisi pedal
+     akselerator) secepat mungkin lewat Bluetooth dan menyimpan nilai terakhir
+     beserta waktunya. PID 04 (beban mesin) ikut dibaca tiap EXTRA_EVERY siklus
+     HANYA untuk direkam (bukan masukan model: BeamNG tidak menyediakannya).
   2. Thread UTAMA mencuplik nilai terakhir itu pada laju TETAP (`--rate`, default
-     10 Hz = sama dengan RATE_HZ data simulator saat training), membentuk satu
-     baris fitur, menyimpannya ke CSV, dan mengisi sliding window model.
+     10 Hz = sama dengan RATE_HZ data simulator saat training), mengoreksi pedal
+     ke 0..100 %, membentuk satu baris fitur, menyimpannya ke CSV, dan mengisi
+     sliding window model.
   3. Bila model tersedia DAN semua fiturnya bisa dihasilkan dari OBD, window
      diprediksi tiap `--predict-every` tick, skor dihaluskan (moving average)
      lalu diberi histeresis NORMAL <-> RACING (sama seperti
      Driving_Style_Classification/telemetry.py).
-  4. Bila fitur model tidak tersedia di OBD (mis. model 11 fitur BeamNG yang butuh
-     accel_lat, yaw_rate, steering), program tetap jalan dalam MODE LOG SAJA:
-     data mobil asli direkam ke CSV untuk validasi / retraining model 4 fitur.
+  4. Bila fitur model tidak tersedia di OBD, atau pedal belum dikalibrasi,
+     program tetap jalan dalam MODE LOG SAJA (data mobil asli tetap direkam).
 
-Fitur yang bisa dihasilkan dari OBD:
-  speed_kmh   PID 0D
+Fitur model (sama persis dengan training/Dataset.py):
+  speed_kmh   PID 0D (km/jam bulat)
   rpm         PID 0C
-  throttle    PID 49 -> 5A -> 11 (urutan prioritas, dicek otomatis)
-  accel_ms2   selisih kecepatan PID 0D / dt, rata-rata bergerak m=3 (Pers. 2.3 Proposal)
-  engine_load PID 04  (opsional, hanya dibaca bila diminta model atau --extra-pids)
-  gear        PID A4  (opsional, hanya bila ECU mendukung)
+  pedal_gas   PID 49 posisi pedal akselerator D (cadangan 4A, 5A), dikoreksi:
+                pedal_gas = (P - Pmin) / (Pmax - Pmin) x 100 %, clip 0..100
+              Pmin/Pmax dari pedal_calibration.json (lihat --calibrate-pedal).
+              PID 11 (posisi KATUP throttle, diatur ECU) bukan kedalaman pedal,
+              jadi tidak dipilih otomatis.
+  accel_ms2   selisih kecepatan PID 0D / dt, rata-rata bergerak m=3, clip +-15
 
 Contoh:
-  python OBD2_ELM327/obd2_live_classifier.py --port COM4
-  python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:68:98:8B --label normal
-  python OBD2_ELM327/obd2_live_classifier.py --mock --no-model        # uji tanpa mobil & tanpa TF
-  python OBD2_ELM327/obd2_live_classifier.py --port COM4 --features speed_kmh,rpm,throttle,accel_ms2
+  python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:0B:24:E2 --calibrate-pedal
+  python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:0B:24:E2 --label normal
+  python OBD2_ELM327/obd2_live_classifier.py --mock --pedal-min 0 --pedal-max 100   # uji tanpa mobil
 """
 
 from __future__ import annotations
@@ -55,26 +57,62 @@ from pid_catalog import decode_pid_value, parse_mode01_frames  # noqa: E402
 
 MODELS_DIR = os.path.normpath(os.path.join(_HERE, "..", "Models"))
 LOG_DIR = os.path.join(_HERE, "drive_logs")
+PEDAL_CAL_PATH = os.path.join(_HERE, "pedal_calibration.json")
 
-# Fitur -> PID sumber. accel_ms2 diturunkan dari speed_kmh.
-FEATURE_PID = {"speed_kmh": 0x0D, "rpm": 0x0C, "engine_load": 0x04, "gear": 0xA4}
-THROTTLE_CANDIDATES = (0x49, 0x5A, 0x11)
-OBD_FEATURES = ("speed_kmh", "rpm", "throttle", "accel_ms2", "engine_load", "gear")
+# Fitur model -> PID sumber. pedal_gas dari PEDAL_CANDIDATES, accel_ms2 dari speed_kmh.
+CORE_PID = {"speed_kmh": 0x0D, "rpm": 0x0C}
+PEDAL_CANDIDATES = (0x49, 0x4A, 0x5A)
+OBD_FEATURES = ("speed_kmh", "rpm", "pedal_gas", "accel_ms2")
 
-ACCEL_MA_LEN = 3        # m = 3 (Tabel 3.3 Proposal TA)
+# Dibaca jarang & hanya direkam (bukan masukan model).
+EXTRA_PID = {"engine_load": 0x04}
+EXTRA_EVERY = 5         # 1x tiap 5 siklus (~2 Hz) supaya fitur inti tetap ~10 Hz
+
+# Nilai pedal mentah saat idle dari pemindaian 2 Des 2026 (Tabel obd-parameter).
+DEFAULT_PEDAL_MIN = {0x49: 15.69, 0x4A: 31.76}
+
+ACCEL_MA_LEN = 3        # m = 3 (Tabel hyperparameter Proposal TA), sama dengan Dataset.py
 ACCEL_CLIP = 15.0       # m/s^2, sama dengan CLIP_SPECS training
 QUERY_TIMEOUT_S = 1.2
 MAX_FAILS_BEFORE_RECONNECT = 25
 
 
 # ==============================================================================
+# KALIBRASI PEDAL
+# ==============================================================================
+def load_pedal_cal(pid: int) -> Dict[str, float]:
+    if not os.path.exists(PEDAL_CAL_PATH):
+        return {}
+    with open(PEDAL_CAL_PATH) as f:
+        return json.load(f).get(f"{pid:02X}", {})
+
+
+def save_pedal_cal(pid: int, pmin: float, pmax: float) -> None:
+    data = {}
+    if os.path.exists(PEDAL_CAL_PATH):
+        with open(PEDAL_CAL_PATH) as f:
+            data = json.load(f)
+    data[f"{pid:02X}"] = {"min": round(pmin, 2), "max": round(pmax, 2),
+                          "date": datetime.now().isoformat(timespec="seconds")}
+    with open(PEDAL_CAL_PATH, "w") as f:
+        json.dump(data, f, indent=2)
+
+
+def correct_pedal(raw: float, pmin: float, pmax: float) -> float:
+    """theta = (P - Pmin) / (Pmax - Pmin) x 100 %, dibatasi 0..100 (Pers. koreksi pedal)."""
+    return max(0.0, min(100.0, (raw - pmin) / (pmax - pmin) * 100.0))
+
+
+# ==============================================================================
 # POLLER: baca PID terus-menerus di thread terpisah
 # ==============================================================================
 class OBDPoller(threading.Thread):
-    def __init__(self, session: ELM327Session, pid_map: Dict[str, int], fast_suffix: bool) -> None:
+    def __init__(self, session: ELM327Session, pid_map: Dict[str, int],
+                 extra_map: Dict[str, int], fast_suffix: bool) -> None:
         super().__init__(daemon=True, name="OBDPoller")
         self.session = session
-        self.pid_map = pid_map                # nama fitur -> PID
+        self.pid_map = pid_map                # nama -> PID, dibaca tiap siklus
+        self.extra_map = extra_map            # nama -> PID, dibaca tiap EXTRA_EVERY siklus
         self.fast_suffix = fast_suffix
         self.lock = threading.Lock()
         self.latest: Dict[str, Tuple[float, float]] = {}  # nama -> (nilai, waktu perf_counter)
@@ -90,6 +128,11 @@ class OBDPoller(threading.Thread):
     def snapshot(self) -> Dict[str, Tuple[float, float]]:
         with self.lock:
             return dict(self.latest)
+
+    @property
+    def accel_ready(self) -> bool:
+        """True bila sudah ada m selisih kecepatan (di training, baris sebelum ini dibuang)."""
+        return len(self._accel_ma) == ACCEL_MA_LEN
 
     def _read_pid(self, pid: int) -> Optional[float]:
         cmd = f"01{pid:02X}" + ("1" if self.fast_suffix else "")
@@ -135,14 +178,18 @@ class OBDPoller(threading.Thread):
         last = time.perf_counter()
         while not self.stop_event.is_set():
             ok_cycle = True
-            for name, pid in self.pid_map.items():
+            to_read = dict(self.pid_map)
+            if self.extra_map and self.cycles % EXTRA_EVERY == 0:
+                to_read.update(self.extra_map)
+            for name, pid in to_read.items():
                 try:
                     val = self._read_pid(pid)
                 except Exception:
                     val = None
                 t = time.perf_counter()
                 if val is None:
-                    ok_cycle = False
+                    if name in self.pid_map:
+                        ok_cycle = False
                     continue
                 with self.lock:
                     self.latest[name] = (val, t)
@@ -163,20 +210,26 @@ class OBDPoller(threading.Thread):
 # ==============================================================================
 # DETEKSI PID & SUFFIX
 # ==============================================================================
-def probe_pid(session: ELM327Session, pid: int) -> bool:
-    raw, _ = session.query_raw(f"01{pid:02X}", timeout_s=2.0)
+def read_pid_once(session: ELM327Session, pid: int, timeout_s: float = 2.0) -> Optional[float]:
+    raw, _ = session.query_raw(f"01{pid:02X}", timeout_s=timeout_s)
     frames = parse_mode01_frames(raw, pid)
     if not frames:
-        return False
+        return None
     val, _ = decode_pid_value(pid, frames[0][1])
-    return isinstance(val, (int, float))
+    return float(val) if isinstance(val, (int, float)) else None
 
 
-def choose_throttle_pid(session: ELM327Session, forced: Optional[str]) -> Optional[int]:
+def probe_pid(session: ELM327Session, pid: int) -> bool:
+    return read_pid_once(session, pid) is not None
+
+
+def choose_pedal_pid(session: ELM327Session, forced: Optional[str]) -> Optional[int]:
     if forced:
         pid = int(forced, 16)
+        if pid not in PEDAL_CANDIDATES:
+            print(f"[!] PID {pid:02X} bukan PID posisi pedal akselerator; dipakai hanya untuk perbandingan.")
         return pid if probe_pid(session, pid) else None
-    for pid in THROTTLE_CANDIDATES:
+    for pid in PEDAL_CANDIDATES:
         if probe_pid(session, pid):
             return pid
     return None
@@ -185,6 +238,30 @@ def choose_throttle_pid(session: ELM327Session, forced: Optional[str]) -> Option
 def test_fast_suffix(session: ELM327Session) -> bool:
     raw, _ = session.query_raw("010D1", timeout_s=1.5)
     return len(parse_mode01_frames(raw, 0x0D)) > 0
+
+
+def calibrate_pedal(session: ELM327Session, pid: int, seconds: float) -> None:
+    """
+    Kalibrasi Pmin/Pmax pedal (kunci kontak ON, mesin MATI, sesuai Bab 3):
+    lepas pedal beberapa detik, lalu injak penuh sampai mentok, lalu lepas.
+    """
+    print(f"\n[KALIBRASI] PID {pid:02X} selama {seconds:.0f} s.")
+    print("  1) Lepas pedal gas.  2) Injak PENUH sampai mentok ~2 detik.  3) Lepas lagi.\n")
+    lo, hi, n = float("inf"), float("-inf"), 0
+    t_end = time.perf_counter() + seconds
+    while time.perf_counter() < t_end:
+        val = read_pid_once(session, pid, timeout_s=1.0)
+        if val is None:
+            continue
+        n += 1
+        lo, hi = min(lo, val), max(hi, val)
+        print(f"\r  sisa {t_end - time.perf_counter():4.1f} s | P = {val:6.2f} % | min {lo:6.2f} | maks {hi:6.2f}   ",
+              end="", flush=True)
+    print()
+    if n == 0 or hi - lo < 10.0:
+        sys.exit(f"[ERROR] Rentang pedal terlalu kecil ({lo:.2f}..{hi:.2f}). Ulangi dan injak pedal sampai penuh.")
+    save_pedal_cal(pid, lo, hi)
+    print(f"[+] Tersimpan ke {PEDAL_CAL_PATH}: PID {pid:02X} Pmin={lo:.2f} %, Pmax={hi:.2f} %")
 
 
 # ==============================================================================
@@ -201,6 +278,12 @@ class StyleClassifier:
         self.np = np
         self.tf = tf
         self.model = tf.keras.models.load_model(os.path.join(model_dir, "driver_style_model.h5"), compile=False)
+        # tf.function: ~10 ms per jendela vs ratusan ms bila dipanggil eager.
+        self._infer = tf.function(
+            lambda x: self.model(x, training=False),
+            input_signature=[tf.TensorSpec(shape=(1, None, None), dtype=tf.float32)],
+            reduce_retracing=True,
+        )
         self.scaler = joblib.load(os.path.join(model_dir, "scaler.bin"))
 
         cfg_path = os.path.join(model_dir, "features.json")
@@ -214,6 +297,7 @@ class StyleClassifier:
                 f"Daftar fitur model tidak diketahui: {cfg_path} tidak ada. "
                 "Jalankan ulang training.py (menulis features.json) atau beri --features."
             )
+        self.rate_hz = cfg.get("rate_hz")
         self.window = int(self.model.input_shape[1])
         n_feat = int(self.model.input_shape[2])
         if n_feat != len(self.features):
@@ -244,7 +328,7 @@ class StyleClassifier:
         np = self.np
         arr = np.asarray(self.buffer, dtype=np.float32)
         x = self.scaler.transform(arr).reshape(1, self.window, len(self.features)).astype(np.float32)
-        raw = float(self.model(x, training=False).numpy()[0][0])
+        raw = float(self._infer(self.tf.constant(x)).numpy()[0][0])
         self.history.append(raw)
         smoothed = float(np.mean(self.history))
         if self.style == "NORMAL" and smoothed > self.thr_racing:
@@ -269,11 +353,19 @@ def parse_args() -> argparse.Namespace:
     g.add_argument("--tcp", type=str, default=None)
     g.add_argument("--mock", action="store_true", help="Simulator ECU (tanpa mobil).")
 
+    c = p.add_argument_group("Pedal gas (PID 49)")
+    c.add_argument("--pedal-pid", "--throttle-pid", dest="pedal_pid", type=str, default=None,
+                   help="Paksa PID pedal (hex, mis. 49 / 4A / 5A). Default: otomatis 49 -> 4A -> 5A.")
+    c.add_argument("--calibrate-pedal", action="store_true",
+                   help="Ukur Pmin/Pmax pedal (kontak ON, mesin mati), simpan ke pedal_calibration.json, lalu keluar.")
+    c.add_argument("--cal-seconds", type=float, default=10.0)
+    c.add_argument("--pedal-min", type=float, default=None, help="Override Pmin (%%) koreksi pedal.")
+    c.add_argument("--pedal-max", type=float, default=None, help="Override Pmax (%%) koreksi pedal.")
+
     s = p.add_argument_group("Sampling & model")
     s.add_argument("--rate", type=float, default=10.0, help="Laju cuplik tetap (Hz). HARUS sama dengan laju data training (default 10).")
     s.add_argument("--stale", type=float, default=0.6, help="Batas umur nilai PID (detik) sebelum dianggap basi.")
-    s.add_argument("--throttle-pid", type=str, default=None, help="Paksa PID throttle (hex, mis. 49 / 5A / 11). Default: otomatis.")
-    s.add_argument("--extra-pids", type=str, default="", help="Fitur opsional tambahan untuk direkam: engine_load,gear")
+    s.add_argument("--no-engine-load", action="store_true", help="Jangan baca/rekam PID 04 (beban mesin).")
     s.add_argument("--model-dir", type=str, default=MODELS_DIR)
     s.add_argument("--features", type=str, default=None, help="Override daftar fitur model (urut, dipisah koma).")
     s.add_argument("--no-model", action="store_true", help="Mode log saja, tanpa memuat model.")
@@ -298,7 +390,7 @@ def main() -> None:
     # --- Model (dimuat dulu agar error konfigurasi ketahuan sebelum konek ke mobil) ---
     clf: Optional[StyleClassifier] = None
     model_note = "dinonaktifkan (--no-model)"
-    if not args.no_model:
+    if not args.no_model and not args.calibrate_pedal:
         try:
             override = [f.strip() for f in args.features.split(",")] if args.features else None
             print("[*] Memuat model ...")
@@ -306,19 +398,17 @@ def main() -> None:
             missing = [f for f in clf.features if f not in OBD_FEATURES]
             if missing:
                 model_note = (f"MODE LOG SAJA - fitur model {missing} tidak bisa dibaca dari OBD-II. "
-                              "Latih ulang model dengan fitur OBD (speed_kmh, rpm, throttle, accel_ms2).")
+                              f"Latih ulang model dengan fitur OBD {list(OBD_FEATURES)}.")
                 clf = None
             else:
                 model_note = f"aktif | window={clf.window} | fitur={clf.features}"
+                if clf.rate_hz and abs(clf.rate_hz - args.rate) > 1e-6:
+                    print(f"[!] Model dilatih pada {clf.rate_hz} Hz tetapi --rate {args.rate} Hz.")
         except Exception as exc:
             model_note = f"MODE LOG SAJA - model gagal dimuat: {exc}"
             clf = None
-    print(f"[i] Model: {model_note}")
-
-    needed = {"speed_kmh", "rpm", "throttle"}
-    needed |= {f.strip() for f in args.extra_pids.split(",") if f.strip()}
-    if clf:
-        needed |= set(clf.features)
+    if not args.calibrate_pedal:
+        print(f"[i] Model: {model_note}")
 
     transport = build_transport_from_args(args)
     session = ELM327Session(transport=transport, enable_headers=False)
@@ -331,28 +421,44 @@ def main() -> None:
         session.set_headers(False)
         print(f"[+] Terhubung | {meta.elm_version} | Protokol: {meta.obd_protocol} | Aki: {meta.battery_voltage}")
 
-        thr_pid = choose_throttle_pid(session, args.throttle_pid)
-        if thr_pid is None:
-            sys.exit("[ERROR] Tidak ada PID throttle (49/5A/11) yang menjawab.")
+        pedal_pid = choose_pedal_pid(session, args.pedal_pid)
+        if pedal_pid is None:
+            sys.exit("[ERROR] Tidak ada PID posisi pedal akselerator (49/4A/5A) yang menjawab.")
 
-        pid_map: Dict[str, int] = {"speed_kmh": 0x0D, "rpm": 0x0C, "throttle": thr_pid}
-        for name in ("engine_load", "gear"):
-            if name in needed:
-                if probe_pid(session, FEATURE_PID[name]):
-                    pid_map[name] = FEATURE_PID[name]
+        if args.calibrate_pedal:
+            calibrate_pedal(session, pedal_pid, args.cal_seconds)
+            return
+
+        # --- Koreksi pedal ---
+        cal = load_pedal_cal(pedal_pid)
+        pmin = args.pedal_min if args.pedal_min is not None else cal.get("min", DEFAULT_PEDAL_MIN.get(pedal_pid))
+        pmax = args.pedal_max if args.pedal_max is not None else cal.get("max")
+        if pmin is None or pmax is None or pmax - pmin < 10.0:
+            print(f"[!] Pedal PID {pedal_pid:02X} belum dikalibrasi (Pmin={pmin}, Pmax={pmax}). "
+                  "Jalankan --calibrate-pedal atau beri --pedal-max.")
+            if clf:
+                print("[!] Skala pedal tidak diketahui -> klasifikasi dimatikan, MODE LOG SAJA.")
+                clf = None
+            pmin = pmax = None
+        else:
+            print(f"[i] Pedal PID {pedal_pid:02X}: pedal_gas = (P - {pmin:.2f}) / ({pmax:.2f} - {pmin:.2f}) x 100 %")
+
+        pid_map: Dict[str, int] = {**CORE_PID, "pedal_gas_raw": pedal_pid}
+        extra_map: Dict[str, int] = {}
+        if not args.no_engine_load:
+            for name, pid in EXTRA_PID.items():
+                if probe_pid(session, pid):
+                    extra_map[name] = pid
                 else:
-                    msg = f"PID {FEATURE_PID[name]:02X} ({name}) tidak didukung mobil ini"
-                    if clf and name in clf.features:
-                        print(f"[!] {msg} -> klasifikasi dimatikan, MODE LOG SAJA.")
-                        clf = None
-                    else:
-                        print(f"[!] {msg}, dilewati.")
+                    print(f"[!] PID {pid:02X} ({name}) tidak didukung mobil ini, dilewati.")
 
         fast = test_fast_suffix(session)
-        print(f"[i] PID dibaca: " + ", ".join(f"{n}=01{p:02X}" for n, p in pid_map.items())
+        print("[i] PID dibaca: " + ", ".join(f"{n}=01{p:02X}" for n, p in pid_map.items())
+              + "".join(f", {n}=01{p:02X} (tiap {EXTRA_EVERY} siklus, rekam saja)" for n, p in extra_map.items())
               + f" | akhiran cepat '1': {'ya' if fast else 'tidak'}")
 
-        columns = ["timestamp", "t_rel"] + list(pid_map) + ["accel_ms2", "score_raw", "score_smooth", "style", "label"]
+        columns = (["timestamp", "t_rel", "speed_kmh", "rpm", "pedal_gas_raw", "pedal_gas", "accel_ms2"]
+                   + list(extra_map) + ["poll_hz", "score_raw", "score_smooth", "style", "label"])
         writer = None
         if not args.no_log:
             os.makedirs(LOG_DIR, exist_ok=True)
@@ -362,7 +468,7 @@ def main() -> None:
             writer.writerow(columns)
             print(f"[i] Rekaman CSV: {log_path}")
 
-        poller = OBDPoller(session, pid_map, fast)
+        poller = OBDPoller(session, pid_map, extra_map, fast)
         poller.start()
 
         print(f"\nScan berjalan @ {args.rate:.1f} Hz. Tekan Ctrl+C untuk berhenti.\n")
@@ -373,6 +479,7 @@ def main() -> None:
         raw = smoothed = None
         style = ""
         n_rows = 0
+        was_stale = False
 
         while True:
             now = time.perf_counter()
@@ -389,20 +496,30 @@ def main() -> None:
             required = list(pid_map) + ["accel_ms2"]
             stale = [n for n in required if n not in snap or now - snap[n][1] > args.stale]
             if stale:
+                was_stale = True
                 print(f"\r[{poller.status}] Menunggu data segar: {', '.join(stale)} "
                       f"(poll {poller.cycle_hz:4.1f} Hz)          ", end="", flush=True)
                 continue
+            if was_stale and clf:
+                clf.buffer.clear()   # aliran putus = segmen baru, jangan sambung jendela lama
+            was_stale = False
 
             row = {n: snap[n][0] for n in required}
+            row["pedal_gas"] = correct_pedal(row["pedal_gas_raw"], pmin, pmax) if pmax is not None else None
+            extras = {n: snap[n][0] for n in extra_map if n in snap}
             tick += 1
-            if clf:
+            if clf and poller.accel_ready:
                 clf.push(row)
                 if clf.ready and tick % args.predict_every == 0:
                     raw, smoothed, style = clf.predict()
 
             if writer:
-                writer.writerow([f"{time.time():.3f}", f"{now - t0:.3f}"]
-                                + [row[n] for n in pid_map] + [f"{row['accel_ms2']:.4f}",
+                writer.writerow([f"{time.time():.3f}", f"{now - t0:.3f}",
+                                 row["speed_kmh"], row["rpm"], row["pedal_gas_raw"],
+                                 "" if row["pedal_gas"] is None else f"{row['pedal_gas']:.2f}",
+                                 f"{row['accel_ms2']:.4f}"]
+                                + [extras.get(n, "") for n in extra_map]
+                                + [f"{poller.cycle_hz:.2f}",
                                    "" if raw is None else f"{raw:.4f}",
                                    "" if smoothed is None else f"{smoothed:.4f}",
                                    style, args.label])
@@ -418,8 +535,9 @@ def main() -> None:
                 head = f"[mengisi window {len(clf.buffer):>2}/{clf.window}] | "
             else:
                 head = "[LOG] "
+            pedal_txt = f"{row['pedal_gas']:5.1f}%" if row["pedal_gas"] is not None else f"raw {row['pedal_gas_raw']:5.1f}%"
             print(f"\r{head}Spd {row['speed_kmh']:4.0f} km/h | RPM {row['rpm']:5.0f} | "
-                  f"Thr {row['throttle']:5.1f}% | Acc {row['accel_ms2']:+5.2f} m/s2 | "
+                  f"Pedal {pedal_txt} | Acc {row['accel_ms2']:+5.2f} m/s2 | "
                   f"poll {poller.cycle_hz:4.1f} Hz   ", end="", flush=True)
 
     except KeyboardInterrupt:

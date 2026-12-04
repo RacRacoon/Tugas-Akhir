@@ -1,0 +1,15 @@
+{
+  "features": [
+    "speed_kmh",
+    "rpm",
+    "pedal_gas",
+    "accel_ms2"
+  ],
+  "window_size": 30,
+  "clip_specs": {
+    "accel_ms2": 15.0
+  },
+  "rate_hz": 10.0,
+  "accel_ma_len": 3,
+  "speed_res_kmh": 1.0
+}

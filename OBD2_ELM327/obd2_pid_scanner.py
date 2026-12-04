@@ -362,6 +362,7 @@ def analyze_ta_compatibility(param_rows: List[Dict[str, Any]]) -> Dict[str, Any]
         obd_mappable.add("rpm")
     if recommended_throttle_pid:
         obd_mappable.add("throttle")
+        obd_mappable.add("pedal_gas")   # nama fitur model 4 fitur (PID 49 terkoreksi)
     if 0xA4 in ok_by_pid:
         obd_mappable.add("gear")
 

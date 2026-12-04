@@ -1,30 +1,21 @@
 """
-telemetry.py (v2)
-Klasifikasi gaya berkendara BeamNG.drive secara real-time.
+telemetry.py (v3)
+Klasifikasi gaya berkendara BeamNG.drive secara real-time, memakai HANYA
+besaran yang juga tersedia di OBD-II mobil uji:
 
-Beda dari versi sebelumnya:
-  - Baca OutGauge (4444) dan MotionSim (4123), bukan OutGauge saja.
-  - accel_ms2 dari sensor MotionSim, plus fitur accel_lat, yaw_rate.
-  - steering diESTIMASI tiap tick dari yaw_rate+speed pakai model kinematik
-    yang sama dengan telext_v2.estimate_steering() (mod custom protocol Lua
-    yang sebelumnya dipakai bikin vehicle gagal load di BeamNG.drive, sudah
-    didrop total -- lihat komentar di telext_v2.py).
-  - steering_speed & steering_accel dihitung live di sini dari histori
-    steering 3 tick terakhir dan RATE_HZ tetap (bukan timestamp per-paket,
-    karena di real-time tidak ada konsep "segmen" seperti training — selama
-    stream terus jalan di RATE_HZ yang sama ini konsisten dengan cara
-    Dataset.py menghitungnya saat training).
-  - Clip per-fitur (steering_accel dkk) diterapkan otomatis dari
-    Models/features.json (`clip_specs`, ditulis training.py) — bukan
-    di-hardcode di sini, jadi ikut kalau training.py diubah.
-  - Parsing paket di-import dari Telemetry_Extract/telext_v2.py (satu sumber
-    kebenaran dengan skrip perekam, supaya tidak drift kalau sumbu MotionSim
-    diubah setelah --probe).
-  - Sampling di jam tetap (RATE_HZ) sama seperti saat data dilatih, bukan
-    tiap paket UDP tiba (~60 Hz) seperti dulu. Window 30 langkah sekarang
-    = 3 detik, sama seperti saat training; dulu cuma ~0.5 detik.
-  - Fitur dan urutannya dibaca dari Models/features.json (ditulis training.py),
-    bukan di-hardcode, jadi tidak bisa diam-diam tidak-sinkron dengan model.
+  speed_kmh  OutGauge speed, dibulatkan ke 1 km/jam (= resolusi PID 0D)
+  rpm        OutGauge rpm                              (PID 0C)
+  pedal_gas  OutGauge throttle (input pedal 0..100 %)  (PID 49)
+  accel_ms2  selisih speed_kmh bulat, moving average m=3, clip +-15
+             (telext_v3.AccelEstimator, aturan sama dengan Dataset.py & OBDPoller)
+
+Beda dari v2: MotionSim, laju yaw, akselerasi lateral, dan estimasi kemudi
+dihapus karena tidak ada padanannya di OBD-II.
+
+Fitur, urutan, dan batas clip dibaca dari Models/features.json (ditulis
+training.py), jadi tidak bisa diam-diam tidak sinkron dengan model.
+Parsing paket di-import dari Telemetry_Extract/telext_v3.py (satu sumber
+kebenaran dengan skrip perekam).
 """
 
 import json
@@ -44,13 +35,12 @@ warnings.filterwarnings('ignore', category=UserWarning)
 
 _BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_BASE, '..', 'Telemetry_Extract'))
-import telext_v2 as rec  # noqa: E402  (sumber tunggal parsing OutGauge/MotionSim)
+import telext_v3 as rec  # noqa: E402  (sumber tunggal parsing OutGauge & hitung akselerasi)
 
 MODEL_PATH    = os.path.join(_BASE, '..', 'Models', 'driver_style_model.h5')
 SCALER_PATH   = os.path.join(_BASE, '..', 'Models', 'scaler.bin')
 FEATURES_PATH = os.path.join(_BASE, '..', 'Models', 'features.json')
 
-RATE_HZ          = 10.0   # HARUS sama dengan RATE_HZ di telext_v2.py saat data dilatih
 STALE_S          = 0.5
 PREDICT_EVERY_N  = 3       # prediksi tiap 3 tick (~0.3 s pada 10 Hz)
 SMOOTHING_LEN    = 15
@@ -61,15 +51,15 @@ THRESHOLD_NORMAL = 0.50
 # LOAD MODEL, SCALER & DAFTAR FITUR
 # ============================================================
 print('Memuat model AI...')
-model  = tf.keras.models.load_model(MODEL_PATH)
+model  = tf.keras.models.load_model(MODEL_PATH, compile=False)
 scaler = joblib.load(SCALER_PATH)
 
 with open(FEATURES_PATH) as f:
     _cfg = json.load(f)
 FEATURES   = _cfg['features']
 CLIP_SPECS = _cfg.get('clip_specs', {})
-# Indeks posisi tiap kolom yang perlu di-clip, biar gak perlu cari index tiap tick.
-CLIP_IDX = {FEATURES.index(col): limit for col, limit in CLIP_SPECS.items() if col in FEATURES}
+RATE_HZ    = float(_cfg.get('rate_hz', rec.RATE_HZ))
+CLIP_IDX   = {FEATURES.index(col): limit for col, limit in CLIP_SPECS.items() if col in FEATURES}
 
 WINDOW_SIZE = model.input_shape[1]
 N_FEATURES  = model.input_shape[2]
@@ -78,7 +68,7 @@ if N_FEATURES != len(FEATURES):
         f"Model butuh {N_FEATURES} fitur tapi features.json berisi {len(FEATURES)} "
         f"({FEATURES}). Model dan features.json tidak sinkron — retrain atau cek path."
     )
-print(f'Model loaded | window={WINDOW_SIZE} | fitur={FEATURES}')
+print(f'Model loaded | window={WINDOW_SIZE} | fitur={FEATURES} | {RATE_HZ:.0f} Hz')
 
 
 @tf.function(
@@ -90,94 +80,57 @@ def _predict(x):
 
 
 # ============================================================
-# STATE
-# ============================================================
-data_buffer         = deque(maxlen=WINDOW_SIZE)
-prediction_history  = deque(maxlen=SMOOTHING_LEN)
-steer_hist          = deque(maxlen=3)   # steering mentah 3 tick terakhir
-steer_speed_hist    = deque(maxlen=2)   # steering_speed 2 tick terakhir (buat hitung accel)
-current_style       = 'NORMAL'
-tick_counter        = 0
-
-
-def make_row(latest_g: dict, latest_s: dict) -> dict:
-    row = {**latest_g, **latest_s}
-    row['steering'] = rec.estimate_steering(row['speed_kmh'], row['yaw_rate'])
-    return row
-
-
-def update_steering_derivatives(steering: float) -> tuple:
-    """
-    steering_speed/steering_accel dari histori 3 tick terakhir, dengan
-    interval tetap 1/RATE_HZ (lihat docstring modul). Dipanggil tepat 1x
-    per tick tersimpan, urut waktu — jangan dipanggil ulang untuk tick yang
-    sama, nanti histori kebanjiran nilai duplikat dan turunan jadi salah.
-    """
-    steer_hist.append(steering)
-    if len(steer_hist) >= 2:
-        speed = (steer_hist[-1] - steer_hist[-2]) * RATE_HZ
-    else:
-        speed = 0.0
-
-    steer_speed_hist.append(speed)
-    if len(steer_speed_hist) >= 2:
-        accel = (steer_speed_hist[-1] - steer_speed_hist[-2]) * RATE_HZ
-    else:
-        accel = 0.0
-    return speed, accel
-
-
-# ============================================================
 # MAIN LOOP
 # ============================================================
 def main():
-    global current_style, tick_counter
+    data_buffer        = deque(maxlen=WINDOW_SIZE)
+    prediction_history = deque(maxlen=SMOOTHING_LEN)
+    accel_est          = rec.AccelEstimator(ma_len=int(_cfg.get('accel_ma_len', rec.ACCEL_MA_LEN)))
+    current_style      = 'NORMAL'
+    tick_counter       = 0
 
     g_sock = rec.make_socket(rec.OUTGAUGE_ADDR)
-    s_sock = rec.make_socket(rec.MOTIONSIM_ADDR)
 
     interval  = 1.0 / RATE_HZ
     next_tick = time.perf_counter() + interval
-    latest_g = latest_s = None
-    t_g = t_s = 0.0
+    latest_g  = None
+    t_g       = 0.0
 
-    print(f'Siap! Monitoring BeamNG — OutGauge:{rec.OUTGAUGE_ADDR[1]} '
-          f'+ MotionSim:{rec.MOTIONSIM_ADDR[1]} @ {RATE_HZ:.0f} Hz')
+    print(f'Siap! Monitoring BeamNG — OutGauge:{rec.OUTGAUGE_ADDR[1]} @ {RATE_HZ:.0f} Hz')
     print('Tekan Ctrl+C untuk berhenti.\n')
 
     try:
         while True:
             timeout = max(0.0, next_tick - time.perf_counter())
-            ready, _, _ = select.select([g_sock, s_sock], [], [], timeout)
-
-            for s in ready:
-                raw, _addr = s.recvfrom(1024)
-                now = time.perf_counter()
-                if s is g_sock and len(raw) >= rec.OUTGAUGE_MIN_LEN:
-                    latest_g, t_g = rec.parse_outgauge(raw), now
-                elif s is s_sock and rec.is_motionsim(raw):
-                    latest_s, t_s = rec.parse_motionsim(raw), now
+            ready, _, _ = select.select([g_sock], [], [], timeout)
+            if ready:
+                raw, _addr = g_sock.recvfrom(1024)
+                if len(raw) >= rec.OUTGAUGE_MIN_LEN:
+                    latest_g, t_g = rec.parse_outgauge(raw), time.perf_counter()
 
             now = time.perf_counter()
             if now < next_tick:
                 continue
             next_tick = now + interval if now - next_tick > interval else next_tick + interval
 
-            if latest_g is None or latest_s is None \
-                    or now - t_g > STALE_S or now - t_s > STALE_S:
-                print('\rMenunggu OutGauge+MotionSim... (aktifkan di Options > Other)',
-                      end='', flush=True)
+            if latest_g is None or now - t_g > STALE_S:
+                # Aliran putus: mulai ulang hitungan akselerasi & jendela,
+                # sama seperti segmen baru di Dataset.py.
+                accel_est.reset()
+                data_buffer.clear()
+                print('\rMenunggu OutGauge... (aktifkan di Options > Other)', end='', flush=True)
                 continue
 
-            row = make_row(latest_g, latest_s)
-            row['steering_speed'], row['steering_accel'] = \
-                update_steering_derivatives(row['steering'])
+            row = dict(latest_g)
+            row['accel_ms2'] = accel_est.update(row['speed_kmh'], now)
+            if not accel_est.ready:
+                continue   # di training, baris awal segmen tanpa m selisih juga dibuang
 
             try:
                 features = [row[name] for name in FEATURES]
             except KeyError as e:
-                sys.exit(f"Fitur {e} dari features.json tidak tersedia dari telext_v2. "
-                          "Model dilatih dengan fitur yang tidak dihasilkan skrip ini.")
+                sys.exit(f"Fitur {e} dari features.json tidak dihasilkan telext_v3. "
+                         "Model dilatih dengan fitur yang tidak tersedia di OBD-II.")
 
             for idx, limit in CLIP_IDX.items():
                 features[idx] = float(np.clip(features[idx], -limit, limit))
@@ -209,9 +162,10 @@ def main():
             print(
                 f'\r[{bar}] {color}{current_style:<7}\033[0m'
                 f' | Score: {smoothed:.3f}'
-                f' | Spd: {row["speed_kmh"]:>6.1f} km/h'
+                f' | Spd: {row["speed_kmh"]:>4.0f} km/h'
                 f' | RPM: {row["rpm"]:>5.0f}'
-                f' | STEER~{row["steering"]:>5.2f}',
+                f' | Pedal: {row["pedal_gas"]:>5.1f}%'
+                f' | Acc: {row["accel_ms2"]:+5.2f}',
                 end='', flush=True
             )
 
@@ -219,7 +173,6 @@ def main():
         print('\n\nMonitoring dihentikan.')
     finally:
         g_sock.close()
-        s_sock.close()
 
 
 if __name__ == '__main__':

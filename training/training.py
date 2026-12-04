@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import time
 
 import joblib
 import numpy as np
@@ -8,15 +9,18 @@ import pandas as pd
 import tensorflow as tf
 from tensorflow.keras import layers, models, callbacks
 from sklearn.preprocessing import StandardScaler, LabelEncoder
-from sklearn.metrics import confusion_matrix, classification_report
+from sklearn.metrics import confusion_matrix, classification_report, roc_auc_score
+import matplotlib
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-from Dataset import FEATURES  # satu sumber kebenaran daftar fitur dgn Dataset.py
+# satu sumber kebenaran daftar fitur & aturan fitur dgn Dataset.py
+from Dataset import FEATURES, ACCEL_MA_LEN, ACCEL_CLIP, SPEED_RES_KMH
 
 # ============================================================
 # KONFIGURASI
 # ============================================================
+RATE_HZ     = 10.0  # laju data simulator & OBD-II (10,3 Hz terukur di mobil uji)
 WINDOW_SIZE = 30    # Jumlah time-step per sampel (10 Hz -> 3 detik)
 STEP_SIZE   = 5     # Step lebih kecil = lebih banyak sampel dari data yang sama
 EPOCHS      = 100
@@ -33,18 +37,11 @@ TEST_FRAC  = 0.15
 # harus dipakai saat inferensi (telemetry.py membaca urutan ini dari
 # features.json, bukan hardcode, jadi otomatis ikut kalau FEATURES berubah).
 
-# Batas clipping outlier — per kolom, karena satuan/skalanya beda-beda.
-# accel_ms2/accel_lat: m/s^2, tidak realistis >15 untuk mobil jalan.
-# steering_speed/steering_accel: turunan 1x & 2x dari steering (biasanya -1..1),
-# jadi skalanya BUKAN m/s^2 — ini PLACEHOLDER, lihat catatan di README setelah
-# rekam data asli: distribusi steering_accel jauh lebih liar daripada
-# steering_speed (turunan ganda memperkuat noise, sama seperti kasus `jerk`
-# yang dulu dihapus) — sesuaikan setelah lihat histogram data nyata.
+# Batas clipping outlier. Fitur lain (speed_kmh, rpm, pedal_gas) sudah
+# terbatas secara fisik, jadi hanya akselerasi yang di-clip. Nilainya sama
+# dengan ACCEL_CLIP di Dataset.py dan OBDPoller (obd2_live_classifier.py).
 CLIP_SPECS = {
-    'accel_ms2':      15.0,
-    'accel_lat':       15.0,
-    'steering_speed':  5.0,
-    'steering_accel': 20.0,
+    'accel_ms2': ACCEL_CLIP,
 }
 CLIP_COLS = list(CLIP_SPECS.keys())
 
@@ -63,7 +60,7 @@ def make_blocks(df: pd.DataFrame, le: LabelEncoder) -> list:
     """
     missing = [c for c in FEATURES + ['label', 'segment'] if c not in df.columns]
     if missing:
-        raise ValueError(f"Kolom tidak ditemukan: {missing}. Jalankan Dataset.py dengan data skema v2.")
+        raise ValueError(f"Kolom tidak ditemukan: {missing}. Jalankan ulang Dataset.py.")
 
     blocks = []
     for (label, _seg), grp in df.groupby(['label', 'segment'], sort=False):
@@ -133,7 +130,40 @@ def prepare_data(file_path: str) -> tuple:
         data[name] = (X, y)
         counts = {c: int((y == i).sum()) for i, c in enumerate(le.classes_)}
         print(f"   [{name:<5}] {len(split[name]):>3} blok -> {len(X):>5} window {counts}")
-    return data, le
+    return data, le, df
+
+
+def single_feature_auc(df: pd.DataFrame, le: LabelEncoder) -> list:
+    """
+    Daya pisah tiap fitur sendirian (AUC, arah tidak dipedulikan: max(AUC, 1-AUC)).
+    - 'nilai per cuplikan'        : nilai fitur di tiap baris.
+    - 'simpangan baku per jendela': std fitur dalam jendela WINDOW_SIZE baris
+      (langkah STEP_SIZE) di dalam satu segmen.
+    Dihitung pada seluruh dataset, sama seperti Tabel AUC fitur tunggal percobaan 2.
+    """
+    y_row = le.transform(df['label'])
+    rows = []
+
+    def add(name, kind, y, score):
+        auc = roc_auc_score(y, score)
+        rows.append({'feature': name, 'kind': kind, 'auc': round(float(max(auc, 1 - auc)), 4),
+                     'higher_in': le.classes_[1] if auc >= 0.5 else le.classes_[0]})
+
+    for col in FEATURES:
+        vals = df[col].abs() if col == 'accel_ms2' else df[col]
+        add(col, 'nilai mutlak per cuplikan' if col == 'accel_ms2' else 'nilai per cuplikan', y_row, vals)
+
+    for col in FEATURES:
+        stds, ys = [], []
+        for (label, _seg), grp in df.groupby(['label', 'segment'], sort=False):
+            v = grp[col].values
+            for i in range(0, len(v) - WINDOW_SIZE + 1, STEP_SIZE):
+                stds.append(float(np.std(v[i:i + WINDOW_SIZE])))
+                ys.append(int(le.transform([label])[0]))
+        add(col, 'simpangan baku per jendela', ys, stds)
+
+    rows.sort(key=lambda r: -r['auc'])
+    return rows
 
 
 # ============================================================
@@ -196,13 +226,17 @@ def main():
     ap.add_argument('--dataset', default=os.path.join(os.path.dirname(__file__), 'dataset_labeled.csv'))
     ap.add_argument('--out-dir', default=DEFAULT_OUTPUT_DIR)
     ap.add_argument('--epochs', type=int, default=EPOCHS)
+    ap.add_argument('--no-show', action='store_true', help='simpan grafik tanpa membuka jendela plot')
     args = ap.parse_args()
+    if args.no_show:
+        matplotlib.use('Agg')
 
     out_dir      = args.out_dir
     model_path   = os.path.join(out_dir, 'driver_style_model.h5')
     scaler_path  = os.path.join(out_dir, 'scaler.bin')
     encoder_path = os.path.join(out_dir, 'label_encoder.bin')
     config_path  = os.path.join(out_dir, 'features.json')
+    report_path  = os.path.join(out_dir, 'training_report.json')
 
     if not os.path.exists(args.dataset):
         print(f"Error: {args.dataset} tidak ditemukan!")
@@ -213,7 +247,7 @@ def main():
 
     # --- Load, blok, split, window ---
     print("Memuat data (blok -> split -> window, tanpa kebocoran)...")
-    data, le = prepare_data(args.dataset)
+    data, le, df_all = prepare_data(args.dataset)
     (X_train, y_train), (X_val, y_val), (X_test, y_test) = data['train'], data['val'], data['test']
     print(f"   Shape X train  : {X_train.shape}")
 
@@ -232,12 +266,15 @@ def main():
     joblib.dump(le,     encoder_path)
     with open(config_path, 'w') as f:
         json.dump({'features': FEATURES, 'window_size': WINDOW_SIZE,
-                   'clip_specs': CLIP_SPECS}, f, indent=2)
+                   'clip_specs': CLIP_SPECS, 'rate_hz': RATE_HZ,
+                   'accel_ma_len': ACCEL_MA_LEN, 'speed_res_kmh': SPEED_RES_KMH}, f, indent=2)
     print(f"\nScaler, encoder & features.json disimpan ke {out_dir}")
 
     # --- Bangun model ---
     model = build_model(WINDOW_SIZE, feat)
     model.summary()
+    n_params = int(model.count_params())
+    print(f"Jumlah parameter: {n_params:,}")
 
     # --- Class weights (dari train saja) ---
     n_cls = [int((y_train == i).sum()) for i in range(len(le.classes_))]
@@ -273,11 +310,56 @@ def main():
 
     # --- Evaluasi akhir pada TEST (tidak pernah dipakai untuk memilih model) ---
     print("\nEvaluasi pada data test (held-out)...")
-    y_pred = (model.predict(X_test_s, verbose=0) > 0.5).astype(int).flatten()
+    model = tf.keras.models.load_model(model_path)   # bobot terbaik (checkpoint val_auc)
+    y_score = model.predict(X_test_s, verbose=0).flatten()
+    y_pred = (y_score > 0.5).astype(int)
     cm = confusion_matrix(y_test.astype(int), y_pred)
 
     print("\nLaporan Klasifikasi (test):")
-    print(classification_report(y_test.astype(int), y_pred, target_names=le.classes_))
+    print(classification_report(y_test.astype(int), y_pred, target_names=le.classes_, digits=4))
+    test_auc = float(roc_auc_score(y_test.astype(int), y_score))
+    print(f"AUC test: {test_auc:.4f}")
+
+    # Latensi inferensi 1 jendela (kriteria <= 0,3 s), rata-rata 200 panggilan.
+    # Dipanggil lewat tf.function seperti di program real-time; pemanggilan
+    # eager biasa jauh lebih lambat (ratusan ms) karena overhead Python per langkah LSTM.
+    one = tf.constant(X_test_s[:1])
+    infer = tf.function(lambda x: model(x, training=False))
+    for _ in range(10):
+        infer(one)
+    t0 = time.perf_counter()
+    for _ in range(200):
+        infer(one)
+    latency_ms = (time.perf_counter() - t0) / 200 * 1000
+    print(f"Latensi inferensi 1 jendela: {latency_ms:.2f} ms")
+
+    feat_auc = single_feature_auc(df_all, le)
+    print("\nAUC fitur tunggal (seluruh dataset):")
+    for r in feat_auc:
+        print(f"  {r['feature']:<10} {r['kind']:<28} {r['auc']:.3f} (lebih tinggi di {r['higher_in']})")
+
+    val_auc = history.history['val_auc']
+    report = {
+        'features': FEATURES,
+        'n_params': n_params,
+        'classes': list(le.classes_),
+        'windows': {k: {'total': int(len(data[k][1])),
+                        **{c: int((data[k][1] == i).sum()) for i, c in enumerate(le.classes_)}}
+                    for k in ('train', 'val', 'test')},
+        'epochs_run': len(history.history['loss']),
+        'best_epoch': int(np.argmax(val_auc)) + 1,
+        'best_val_auc': float(np.max(val_auc)),
+        'confusion_matrix': {'labels': list(le.classes_), 'rows_actual_cols_pred': cm.tolist()},
+        'classification_report': classification_report(
+            y_test.astype(int), y_pred, target_names=le.classes_, output_dict=True),
+        'test_auc': test_auc,
+        'latency_ms_per_window': round(latency_ms, 3),
+        'single_feature_auc': feat_auc,
+        'history': {k: [float(x) for x in v] for k, v in history.history.items()},
+    }
+    with open(report_path, 'w') as f:
+        json.dump(report, f, indent=2)
+    print(f"Laporan disimpan ke {report_path}")
 
     # --- Plot ---
     fig, axes = plt.subplots(1, 2, figsize=(14, 5))
@@ -308,7 +390,8 @@ def main():
     plt.tight_layout()
     plot_path = os.path.join(out_dir, 'training_results.png')
     plt.savefig(plot_path, dpi=150)
-    plt.show()
+    if not args.no_show:
+        plt.show()
     print(f"Grafik disimpan ke {plot_path}")
     print(f"\nModel terbaik disimpan di: {model_path}")
 

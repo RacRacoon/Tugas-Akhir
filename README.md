@@ -6,6 +6,34 @@ is **NORMAL** or **RACING**.
 
 ---
 
+## Status terbaru: model 4 fitur OBD-II
+
+> Bagian di bawah ini sebagian masih menjelaskan versi lama (5–11 fitur). Yang berlaku sekarang adalah ringkasan ini.
+
+Model hanya dilatih dengan besaran yang **benar-benar terbaca dari OBD-II mobil uji** (pemindaian ELM327, 2 Des 2026) dan juga ada di BeamNG OutGauge:
+
+| Fitur | BeamNG (OutGauge) | Mobil (OBD-II) |
+|---|---|---|
+| `speed_kmh` | speed, dibulatkan ke 1 km/jam | PID 0D |
+| `rpm` | rpm | PID 0C |
+| `pedal_gas` | throttle (input pedal gas, 0–100 %) | PID 49 Posisi Pedal Akselerator D, dikoreksi ke 0–100 % |
+| `accel_ms2` | selisih kecepatan bulat, MA m=3, clip ±15 | sama |
+
+Gigi, pedal rem, akselerasi lateral, laju yaw, dan kemudi tidak dipakai (tidak ada di mobil uji). MotionSim tidak direkam lagi. Beban mesin (PID 04) hanya direkam di mobil, bukan masukan model.
+
+Alur kerja:
+```powershell
+python Telemetry_Extract/telext_v3.py Normal.csv      # rekam BeamNG (OutGauge saja, 10 Hz); ulangi untuk Racing.csv
+python training/Dataset.py                            # -> training/dataset_labeled.csv (4 fitur)
+python training/training.py --no-show                 # -> Models/ (model, scaler, features.json, training_report.json)
+python Driving_Style_Classification/telemetry.py      # klasifikasi real-time di BeamNG
+python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:0B:24:E2 --calibrate-pedal   # sekali, kontak ON mesin mati
+python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:0B:24:E2 --label normal      # klasifikasi di mobil
+```
+`Dataset.py` menerima rekaman lama (v1/v2, kolom `throttle` otomatis dibaca sebagai `pedal_gas`; kolom `accel_ms2` lama diabaikan dan dihitung ulang) dan log OBD (`drive_logs/*.csv`).
+
+---
+
 ## Project Structure
 
 ```
