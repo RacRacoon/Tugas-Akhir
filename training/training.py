@@ -15,7 +15,8 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 
 # satu sumber kebenaran daftar fitur & aturan fitur dgn Dataset.py
-from Dataset import FEATURES, ACCEL_MA_LEN, ACCEL_CLIP, SPEED_RES_KMH, session_sort_key
+from Dataset import (FEATURES, ACCEL_MA_LEN, ACCEL_CLIP, SPEED_RES_KMH, MIN_SPEED_KMH,
+                     GAP_S, session_sort_key)
 
 # ============================================================
 # KONFIGURASI
@@ -332,7 +333,8 @@ def main():
     with open(config_path, 'w') as f:
         json.dump({'features': FEATURES, 'window_size': WINDOW_SIZE,
                    'clip_specs': CLIP_SPECS, 'rate_hz': RATE_HZ,
-                   'accel_ma_len': ACCEL_MA_LEN, 'speed_res_kmh': SPEED_RES_KMH}, f, indent=2)
+                   'accel_ma_len': ACCEL_MA_LEN, 'speed_res_kmh': SPEED_RES_KMH,
+                   'min_speed_kmh': MIN_SPEED_KMH, 'gap_s': GAP_S}, f, indent=2)
     print(f"\nScaler, encoder & features.json disimpan ke {out_dir}")
 
     # --- Bangun model ---

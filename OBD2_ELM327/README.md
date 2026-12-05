@@ -33,7 +33,9 @@ Lepas pedal, injak penuh sampai mentok ~2 detik, lalu lepas. Hasilnya tersimpan 
 ```powershell
 python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:0B:24:E2 --label normal
 ```
-Kolom CSV (`drive_logs/obd_drive_*.csv`): `timestamp, t_rel, speed_kmh, rpm, pedal_gas_raw, pedal_gas, accel_ms2, engine_load, poll_hz, score_raw, score_smooth, style, label`. File ini bisa langsung dibaca `training/Dataset.py` (kolom yang dipakai sama): taruh di folder berisi subfolder `normal/` dan `racing/`, lalu `python training/Dataset.py --dir <folder> --out <file>.csv`.
+Aturan fitur (resolusi kecepatan, m dan clip akselerasi, jeda segmen, kecepatan minimum) dibaca dari `Models/features.json`, jadi selalu sama dengan data latih. Di bawah `min_speed_kmh` (8 km/jam untuk model yang dilatih ulang) model tidak memprediksi dan label terakhir ditahan.
+
+Kolom CSV (`drive_logs/obd_drive_*.csv`): `timestamp, t_rel, speed_kmh, rpm, pedal_gas_raw, pedal_gas, accel_ms2, engine_load, poll_hz, score_raw, score_smooth, style, status, label`. Isi `status`: `prediksi`, `isi_window`, `lambat` (di bawah kecepatan minimum), `tunggu_accel`, atau `log`. File ini bisa langsung dibaca `training/Dataset.py` (kolom yang dipakai sama): taruh di folder berisi subfolder `normal/` dan `racing/`, lalu `python training/Dataset.py --dir <folder> --out <file>.csv`.
 
 ---
 

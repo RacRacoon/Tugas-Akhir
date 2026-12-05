@@ -11,5 +11,7 @@
   },
   "rate_hz": 10.0,
   "accel_ma_len": 3,
-  "speed_res_kmh": 1.0
+  "speed_res_kmh": 1.0,
+  "min_speed_kmh": 15,
+  "gap_s": 1.0
 }

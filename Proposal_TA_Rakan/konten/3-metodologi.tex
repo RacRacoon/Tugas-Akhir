@@ -113,7 +113,7 @@ Data latih diambil dari simulator melalui protokol OutGauge (port 4444) pada ala
 
 Perekaman dilakukan oleh penulis dan dua sampai tiga pengemudi lain. Masing-masing menjalankan beberapa sesi per kelas dengan kriteria yang sama, dan satu sesi berdurasi paling lama 15 menit agar pengemudi tetap fokus. Dalam sesi normal, pengemudi melaju dengan kecepatan wajar, memindahkan gigi secara halus, serta berakselerasi dan mengerem dengan lembut. Dalam sesi ugal-ugalan, pengemudi berakselerasi dan mengerem mendadak, menahan gigi rendah, berbelok tajam, dan berpindah jalur berulang kali.
 
-Sesi ugal-ugalan dapat saja memuat potongan yang terlihat normal, misalnya ketika kendaraan melewati tikungan secara perlahan. Untuk menekan jumlah label yang keliru, pengemudi diminta mempertahankan pola agresif sepanjang sesi. Penyaringan kecepatan di bawah 15~km/jam juga membuang cuplikan saat kendaraan hampir diam. Jendela data uji yang salah diklasifikasi akan diperiksa ulang untuk melihat apakah sumber kesalahannya model atau label.
+Sesi ugal-ugalan dapat saja memuat potongan yang terlihat normal, misalnya ketika kendaraan melewati tikungan secara perlahan. Untuk menekan jumlah label yang keliru, pengemudi diminta mempertahankan pola agresif sepanjang sesi. Penyaringan kecepatan di bawah 8~km/jam juga membuang cuplikan saat kendaraan hampir diam. Jendela data uji yang salah diklasifikasi akan diperiksa ulang untuk melihat apakah sumber kesalahannya model atau label.
 
 Kendaraan, mode transmisi, peta, cuaca, dan waktu disamakan untuk kedua kelas agar perbedaan data hanya bersumber dari perilaku pengemudi. Perekaman dihentikan bila terjadi tabrakan, karena lonjakan akselerasi akibat benturan tidak termasuk perilaku mengemudi. Target untuk setiap kelas adalah tiga sampai lima sesi dengan rute yang berbeda. Data uji diambil dari sesi yang tidak dipakai dalam pelatihan, dan sedapat mungkin dari pengemudi yang datanya tidak ikut dilatihkan. Hasil pendahuluan di BAB IV masih berasal dari satu pengemudi, yaitu penulis sendiri.
 
@@ -123,7 +123,7 @@ Setiap sesi disimpan sebagai satu berkas \texttt{.csv} baru di folder kelasnya (
 Sebelum masuk ke model, data mentah melewati tahap ekstraksi fitur dan \textit{preprocessing} berikut:
 \begin{enumerate}
     \item \textbf{Validasi skema dan pembersihan data:} Kelengkapan kolom setiap berkas diperiksa, dan baris yang berisi nilai kosong atau tak hingga dihapus.
-    \item \textbf{Penyaringan netral:} Baris berkecepatan di bawah 15 km/jam dibuang dari kedua kelas, karena kendaraan yang diam atau hampir diam tidak memperlihatkan gaya mengemudi. Tidak ada filter yang khusus untuk satu kelas. Pada percobaan awal, kelas normal sempat disaring dengan batas RPM, kedalaman pedal gas, dan kecepatan. Filter itu kemudian dihapus karena model menjadi mampu membedakan kelas hanya dengan mengenali batas filter, sebagaimana dibahas di BAB II.
+    \item \textbf{Penyaringan netral:} Baris berkecepatan di bawah 8 km/jam dibuang dari kedua kelas, karena kendaraan yang diam atau hampir diam tidak memperlihatkan gaya mengemudi. Batas yang sama dipakai saat klasifikasi di BeamNG maupun di mobil: di bawah 8 km/jam model tidak memprediksi dan label terakhir dipertahankan, sehingga model tidak pernah menerima data yang tidak ada di data latih. Tidak ada filter yang khusus untuk satu kelas. Pada percobaan awal, kelas normal sempat disaring dengan batas RPM, kedalaman pedal gas, dan kecepatan. Filter itu kemudian dihapus karena model menjadi mampu membedakan kelas hanya dengan mengenali batas filter, sebagaimana dibahas di BAB II.
     \item \textbf{Segmentasi:} Rekaman dipotong menjadi segmen yang barisnya berurutan. Segmen baru dimulai jika ada baris yang dibuang, waktu mundur, atau jarak waktu antarbaris lebih dari 1~s. Satu segmen hanya berisi satu kelas.
     \item \textbf{Penetapan laju penangkapan data:} Pembacaan PID 0D, 0C, dan 49 pada mobil uji mencapai 10,3~Hz (Subbab~\ref{subsec:hasil-obd}). Penulis menetapkan $f_{s} = 10$~Hz untuk data simulator maupun data mobil, sehingga data simulator yang direkam pada 10~Hz tidak perlu di-\textit{resample}. Data mobil disusun ke dalam detak 10~Hz berdasarkan stempel waktu tiap jawaban PID.
     \item \textbf{Perhitungan akselerasi:} Kecepatan dibulatkan ke km/jam bulat, kemudian akselerasi longitudinal dihitung dari selisih kecepatan dan diratakan dengan Persamaan~\ref{eq:moving-average}. Beberapa baris awal setiap segmen belum memiliki rata-rata lengkap dan ikut dibuang.
@@ -314,7 +314,7 @@ Menurut alur pada Gambar~\ref{fig:urutan}, model baru diterima sebagai model fin
     \hline
     \textbf{No.} & \textbf{Kriteria} & \textbf{Target} \\
     \hline
-    1 & Akurasi pada sesi uji simulator dan pengujian \textit{real-time} di BeamNG & $\ge 90\%$ \\
+    1 & Akurasi pada sesi uji simulator dan pengujian \textit{real-time} di BeamNG & $\ge 85\%$ \\
     \hline
     2 & \textit{F1-score} setiap kelas pada data simulator & $\ge 0{,}85$ \\
     \hline

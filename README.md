@@ -21,6 +21,8 @@ Model hanya dilatih dengan besaran yang **benar-benar terbaca dari OBD-II mobil 
 
 Gigi, pedal rem, akselerasi lateral, laju yaw, dan kemudi tidak dipakai (tidak ada di mobil uji). MotionSim tidak direkam lagi. Beban mesin (PID 04) hanya direkam di mobil, bukan masukan model.
 
+Baris di bawah **8 km/jam** dibuang saat training. Di BeamNG dan di mobil, model juga tidak memprediksi di bawah kecepatan itu (label terakhir ditahan). Semua aturan fitur (resolusi kecepatan, m dan clip akselerasi, jeda segmen, kecepatan minimum, laju) ditulis `training.py` ke `Models/features.json` dan dibaca program live dari sana.
+
 Alur kerja:
 ```powershell
 python Telemetry_Extract/telext_v3.py normal --driver rakan   # 1 sesi = 1 file baru di training/rekaman/normal/

@@ -12,8 +12,11 @@ besaran yang juga tersedia di OBD-II mobil uji:
 Beda dari v2: MotionSim, laju yaw, akselerasi lateral, dan estimasi kemudi
 dihapus karena tidak ada padanannya di OBD-II.
 
-Fitur, urutan, dan batas clip dibaca dari Models/features.json (ditulis
-training.py), jadi tidak bisa diam-diam tidak sinkron dengan model.
+Fitur, urutan, batas clip, m akselerasi, resolusi kecepatan, jeda segmen,
+dan kecepatan minimum dibaca dari Models/features.json (ditulis training.py),
+jadi tidak bisa diam-diam tidak sinkron dengan model. Di bawah min_speed_kmh
+(8 km/jam) tidak ada prediksi: data itu dibuang saat training, jadi label
+terakhir ditahan dan jendela diisi ulang setelah mobil jalan lagi.
 Parsing paket di-import dari Telemetry_Extract/telext_v3.py (satu sumber
 kebenaran dengan skrip perekam).
 """
@@ -59,6 +62,11 @@ with open(FEATURES_PATH) as f:
 FEATURES   = _cfg['features']
 CLIP_SPECS = _cfg.get('clip_specs', {})
 RATE_HZ    = float(_cfg.get('rate_hz', rec.RATE_HZ))
+ACCEL_MA   = int(_cfg.get('accel_ma_len', rec.ACCEL_MA_LEN))
+ACCEL_CLIP = float(CLIP_SPECS.get('accel_ms2', rec.ACCEL_CLIP))
+SPEED_RES  = float(_cfg.get('speed_res_kmh', rec.SPEED_RES_KMH))
+GAP_S      = float(_cfg.get('gap_s', rec.GAP_S))
+MIN_SPEED  = float(_cfg.get('min_speed_kmh', rec.MIN_SPEED_KMH))
 CLIP_IDX   = {FEATURES.index(col): limit for col, limit in CLIP_SPECS.items() if col in FEATURES}
 
 WINDOW_SIZE = model.input_shape[1]
@@ -69,6 +77,8 @@ if N_FEATURES != len(FEATURES):
         f"({FEATURES}). Model dan features.json tidak sinkron — retrain atau cek path."
     )
 print(f'Model loaded | window={WINDOW_SIZE} | fitur={FEATURES} | {RATE_HZ:.0f} Hz')
+print(f'Aturan fitur: resolusi {SPEED_RES:g} km/jam | akselerasi MA m={ACCEL_MA} clip +-{ACCEL_CLIP:g} '
+      f'| jeda segmen {GAP_S:g} s | prediksi hanya >= {MIN_SPEED:g} km/jam')
 
 
 @tf.function(
@@ -85,7 +95,7 @@ def _predict(x):
 def main():
     data_buffer        = deque(maxlen=WINDOW_SIZE)
     prediction_history = deque(maxlen=SMOOTHING_LEN)
-    accel_est          = rec.AccelEstimator(ma_len=int(_cfg.get('accel_ma_len', rec.ACCEL_MA_LEN)))
+    accel_est          = rec.AccelEstimator(ma_len=ACCEL_MA, clip=ACCEL_CLIP, gap_s=GAP_S)
     current_style      = 'NORMAL'
     tick_counter       = 0
 
@@ -122,9 +132,21 @@ def main():
                 continue
 
             row = dict(latest_g)
+            row['speed_kmh'] = float(round(row['speed_kmh'] / SPEED_RES) * SPEED_RES)
+            # Akselerasi tetap dihitung di bawah MIN_SPEED (di Dataset.py dihitung
+            # sebelum filter kecepatan), baru kemudian barisnya dilewati.
             row['accel_ms2'] = accel_est.update(row['speed_kmh'], now)
             if not accel_est.ready:
                 continue   # di training, baris awal segmen tanpa m selisih juga dibuang
+
+            if row['speed_kmh'] < MIN_SPEED:
+                # Baris ini dibuang saat training -> tidak diprediksi. Label terakhir
+                # ditahan; jendela mulai lagi (Dataset: baris dibuang = segmen baru).
+                data_buffer.clear()
+                print(f'\r[< {MIN_SPEED:g} km/jam, tahan {current_style}]'
+                      f' | Spd: {row["speed_kmh"]:>4.0f} km/h | RPM: {row["rpm"]:>5.0f}'
+                      f' | Pedal: {row["pedal_gas"]:>5.1f}%          ', end='', flush=True)
+                continue
 
             try:
                 features = [row[name] for name in FEATURES]
@@ -139,6 +161,8 @@ def main():
             tick_counter += 1
 
             if len(data_buffer) < WINDOW_SIZE:
+                print(f'\r[mengisi window {len(data_buffer):>2}/{WINDOW_SIZE}, tahan {current_style}]'
+                      f' | Spd: {row["speed_kmh"]:>4.0f} km/h          ', end='', flush=True)
                 continue
             if tick_counter % PREDICT_EVERY_N != 0:
                 continue

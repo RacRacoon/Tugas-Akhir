@@ -120,7 +120,7 @@ Cukup jalankan langkah 6. `Dataset.py` mencetak **tabel per sesi** (kelas, nama 
 - Jumlah baris kedua kelas kurang lebih seimbang.
 - Rentang kecepatan kedua kelas tidak beda jauh (lihat aturan rute di atas).
 - `accel_ms2` ugal-ugalan **tidak banyak menempel di ±15**. Dataset.py menulis `PERIKSA: ... (tabrakan?)` kalau ada. Cari sesinya, lalu pindahkan ke `_buang/`.
-- Sesi yang ditandai `<- kosong setelah filter` (hampir semua di bawah 15 km/jam) tidak ikut dipakai.
+- Sesi yang ditandai `<- kosong setelah filter` (hampir semua di bawah 8 km/jam) tidak ikut dipakai.
 
 ### Langkah 6 — Bangun dataset
 
@@ -162,7 +162,7 @@ Semua ada di `Models/` (atau folder `--out-dir`):
 | `driver_style_model.h5` | model terbaik (dipilih dari AUC validasi) |
 | `scaler.bin` | parameter normalisasi Z-score (dari data latih) |
 | `label_encoder.bin` | nama kelas (`normal`, `racing`) |
-| `features.json` | daftar fitur, ukuran jendela, batas clip, laju, ukuran rata-rata akselerasi |
+| `features.json` | daftar fitur, ukuran jendela, batas clip, laju, ukuran rata-rata akselerasi, resolusi kecepatan, jeda segmen, kecepatan minimum. **Semua program live membaca aturan dari sini** |
 | `training_report.json` | confusion matrix, presisi/recall/F1, AUC uji, latensi, AUC fitur tunggal, riwayat tiap epoch |
 | `training_results.png` | confusion matrix + kurva loss/akurasi/AUC (bisa langsung masuk Bab 4) |
 
@@ -172,7 +172,12 @@ Yang dibaca untuk Bab 4:
 - `single_feature_auc` → tabel AUC fitur tunggal.
 - `latency_ms_per_window` → kriteria ≤ 0,3 s.
 
-Target dari Tabel kriteria proposal: akurasi ≥ 90% dan F1 ≥ 0,85 per kelas (simulator).
+Target dari Tabel kriteria proposal:
+
+| Pengujian | Akurasi | F1 per kelas |
+|---|---|---|
+| Sesi uji simulator dan real-time BeamNG | ≥ 85% | ≥ 0,85 |
+| Mobil (OBD-II) | ≥ 80% | ≥ 0,75 |
 
 ### Langkah 9 — Uji real-time di BeamNG
 
@@ -206,12 +211,12 @@ Target dari Tabel kriteria proposal: akurasi ≥ 90% dan F1 ≥ 0,85 per kelas (
 
 | Konstanta | Nilai | Efek kalau diubah |
 |---|---|---|
-| `MIN_SPEED_KMH` | 15 | Baris di bawah ini dibuang (mobil diam). Naikkan kalau banyak data macet atau parkir |
+| `MIN_SPEED_KMH` | 8 | Baris di bawah ini dibuang (mobil diam/merayap). Di BeamNG dan mobil, di bawah kecepatan ini model **tidak memprediksi** dan label terakhir ditahan |
 | `GAP_S` | 1.0 | Jeda lebih dari ini dianggap segmen baru |
 | `ACCEL_MA_LEN` | 3 | Panjang rata-rata akselerasi. Coba {1, 3, 5} (Tabel hyperparameter). Makin besar makin halus, tapi makin telat |
 | `ACCEL_CLIP` | 15.0 | Batas potong akselerasi |
 
-> ⚠️ Kalau `ACCEL_MA_LEN` atau `ACCEL_CLIP` diubah, ubah juga **`ACCEL_MA_LEN` / `ACCEL_CLIP` di `OBD2_ELM327/obd2_live_classifier.py`** (di sana masih ditulis langsung, belum dibaca dari features.json). `telemetry.py` sudah otomatis membaca dari `features.json`.
+> Keempat konstanta ini (plus `SPEED_RES_KMH`) ikut ditulis ke `features.json` saat training. `telemetry.py` dan `obd2_live_classifier.py` membacanya dari sana, jadi cukup ubah di `Dataset.py`, jalankan ulang Dataset dan training. Saat program live mulai, baris `Aturan fitur: ...` menampilkan nilai yang dipakai.
 
 ### 4.3 Training (`training/training.py`)
 
@@ -263,7 +268,9 @@ Nilai yang sama juga ada di program mobil sebagai opsi: `--smoothing`, `--thr-ra
 ### 4.5 Yang TIDAK boleh diubah sembarangan
 
 - **Urutan dan nama fitur**: `features.json` ditulis oleh training. Program BeamNG dan OBD membacanya, jadi cukup latih ulang.
-- **Pembulatan kecepatan dan cara hitung akselerasi**: harus sama di Dataset, telemetry, dan OBD. Sekarang sudah dicek sama persis.
+- **Pembulatan kecepatan, cara hitung akselerasi, jeda segmen, dan kecepatan minimum**: dibaca program live dari `features.json`, dan sudah dicek sama persis dengan Dataset (selisih akselerasi ~1e-15).
+  - Akselerasi tetap dihitung saat mobil di bawah 8 km/jam (sama dengan Dataset, yang menghitungnya sebelum filter), tetapi baris itu tidak masuk jendela.
+  - Begitu mobil kembali ≥ 8 km/jam, jendela diisi ulang dari nol (30 cuplikan = 3 detik) sebelum prediksi berikutnya, sama seperti segmen baru di Dataset.
 - **Laju 10 Hz**: harus sama di perekam, telemetry, dan OBD (`--rate 10`).
 
 ---

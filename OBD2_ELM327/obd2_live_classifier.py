@@ -28,6 +28,12 @@ Fitur model (sama persis dengan training/Dataset.py):
               jadi tidak dipilih otomatis.
   accel_ms2   selisih kecepatan PID 0D / dt, rata-rata bergerak m=3, clip +-15
 
+Semua aturan fitur (urutan fitur, resolusi kecepatan, m, batas clip, jeda
+segmen, kecepatan minimum, laju cuplik) dibaca dari Models/features.json yang
+ditulis training.py, jadi selalu sama dengan data latih model. Di bawah
+min_speed_kmh (8 km/jam) model tidak memprediksi (data itu dibuang saat
+training); label terakhir ditahan dan jendela diisi ulang setelah mobil jalan.
+
 Contoh:
   python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:0B:24:E2 --calibrate-pedal
   python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:0B:24:E2 --label normal
@@ -71,10 +77,44 @@ EXTRA_EVERY = 5         # 1x tiap 5 siklus (~2 Hz) supaya fitur inti tetap ~10 H
 # Nilai pedal mentah saat idle dari pemindaian 2 Des 2026 (Tabel obd-parameter).
 DEFAULT_PEDAL_MIN = {0x49: 15.69, 0x4A: 31.76}
 
-ACCEL_MA_LEN = 3        # m = 3 (Tabel hyperparameter Proposal TA), sama dengan Dataset.py
-ACCEL_CLIP = 15.0       # m/s^2, sama dengan CLIP_SPECS training
+# Nilai cadangan bila Models/features.json tidak ada / model lama. Nilai yang
+# dipakai sebenarnya dibaca dari features.json (lihat load_feature_spec).
+DEFAULT_SPEC = {
+    "accel_ma_len": 3,      # m pada moving average akselerasi
+    "accel_clip": 15.0,     # m/s^2
+    "speed_res_kmh": 1.0,   # resolusi PID 0D
+    "gap_s": 1.0,           # jeda > ini = segmen baru (Dataset.GAP_S)
+    "min_speed_kmh": 8.0,   # di bawah ini tidak diprediksi (Dataset.MIN_SPEED_KMH)
+    "rate_hz": 10.0,
+}
 QUERY_TIMEOUT_S = 1.2
 MAX_FAILS_BEFORE_RECONNECT = 25
+
+
+# ==============================================================================
+# SPESIFIKASI FITUR (dari training)
+# ==============================================================================
+def load_feature_spec(model_dir: str) -> Tuple[Dict[str, float], str]:
+    """Aturan fitur dari features.json; kunci yang tidak ada memakai DEFAULT_SPEC."""
+    spec = dict(DEFAULT_SPEC)
+    path = os.path.join(model_dir, "features.json")
+    if not os.path.exists(path):
+        return spec, "default (features.json tidak ada)"
+    with open(path) as f:
+        cfg = json.load(f)
+    for key in ("accel_ma_len", "speed_res_kmh", "gap_s", "min_speed_kmh", "rate_hz"):
+        if cfg.get(key) is not None:
+            spec[key] = cfg[key]
+    clip = cfg.get("clip_specs", {}).get("accel_ms2")
+    if clip is not None:
+        spec["accel_clip"] = clip
+    spec["accel_ma_len"] = int(spec["accel_ma_len"])
+    missing = [k for k in ("accel_ma_len", "speed_res_kmh", "gap_s", "min_speed_kmh") if k not in cfg]
+    return spec, path + (f" (default untuk {missing})" if missing else "")
+
+
+def quantize_speed(speed_kmh: float, res: float) -> float:
+    return float(round(speed_kmh / res) * res)
 
 
 # ==============================================================================
@@ -108,7 +148,7 @@ def correct_pedal(raw: float, pmin: float, pmax: float) -> float:
 # ==============================================================================
 class OBDPoller(threading.Thread):
     def __init__(self, session: ELM327Session, pid_map: Dict[str, int],
-                 extra_map: Dict[str, int], fast_suffix: bool) -> None:
+                 extra_map: Dict[str, int], fast_suffix: bool, spec: Dict[str, float]) -> None:
         super().__init__(daemon=True, name="OBDPoller")
         self.session = session
         self.pid_map = pid_map                # nama -> PID, dibaca tiap siklus
@@ -122,8 +162,11 @@ class OBDPoller(threading.Thread):
         self.consecutive_fails = 0
         self.status = "OK"
 
+        self.speed_res = float(spec["speed_res_kmh"])
+        self.accel_clip = float(spec["accel_clip"])
+        self.gap_s = float(spec["gap_s"])
         self._prev_speed: Optional[Tuple[float, float]] = None   # (m/s, t)
-        self._accel_ma: deque = deque(maxlen=ACCEL_MA_LEN)
+        self._accel_ma: deque = deque(maxlen=int(spec["accel_ma_len"]))
 
     def snapshot(self) -> Dict[str, Tuple[float, float]]:
         with self.lock:
@@ -132,7 +175,7 @@ class OBDPoller(threading.Thread):
     @property
     def accel_ready(self) -> bool:
         """True bila sudah ada m selisih kecepatan (di training, baris sebelum ini dibuang)."""
-        return len(self._accel_ma) == ACCEL_MA_LEN
+        return len(self._accel_ma) == self._accel_ma.maxlen
 
     def _read_pid(self, pid: int) -> Optional[float]:
         cmd = f"01{pid:02X}" + ("1" if self.fast_suffix else "")
@@ -144,14 +187,17 @@ class OBDPoller(threading.Thread):
         return float(val) if isinstance(val, (int, float)) else None
 
     def _update_accel(self, speed_kmh: float, t: float) -> None:
+        # Aturan sama dengan Dataset.add_accel_from_speed(): jeda > gap_s = segmen baru.
         v = speed_kmh / 3.6
         if self._prev_speed is not None:
             dt = t - self._prev_speed[1]
-            if dt > 1e-3:
+            if dt <= 0 or dt > self.gap_s:
+                self._accel_ma.clear()
+            elif dt > 1e-3:
                 self._accel_ma.append((v - self._prev_speed[0]) / dt)
         self._prev_speed = (v, t)
         a = sum(self._accel_ma) / len(self._accel_ma) if self._accel_ma else 0.0
-        a = max(-ACCEL_CLIP, min(ACCEL_CLIP, a))
+        a = max(-self.accel_clip, min(self.accel_clip, a))
         with self.lock:
             self.latest["accel_ms2"] = (a, t)
 
@@ -191,6 +237,8 @@ class OBDPoller(threading.Thread):
                     if name in self.pid_map:
                         ok_cycle = False
                     continue
+                if name == "speed_kmh":
+                    val = quantize_speed(val, self.speed_res)
                 with self.lock:
                     self.latest[name] = (val, t)
                 if name == "speed_kmh":
@@ -407,8 +455,13 @@ def main() -> None:
         except Exception as exc:
             model_note = f"MODE LOG SAJA - model gagal dimuat: {exc}"
             clf = None
+    spec, spec_src = load_feature_spec(args.model_dir)
+    min_speed = float(spec["min_speed_kmh"])
     if not args.calibrate_pedal:
         print(f"[i] Model: {model_note}")
+        print(f"[i] Aturan fitur dari {spec_src}: resolusi {spec['speed_res_kmh']:g} km/jam, "
+              f"akselerasi MA m={spec['accel_ma_len']} clip +-{spec['accel_clip']:g}, "
+              f"jeda segmen {spec['gap_s']:g} s, prediksi hanya >= {min_speed:g} km/jam")
 
     transport = build_transport_from_args(args)
     session = ELM327Session(transport=transport, enable_headers=False)
@@ -458,7 +511,7 @@ def main() -> None:
               + f" | akhiran cepat '1': {'ya' if fast else 'tidak'}")
 
         columns = (["timestamp", "t_rel", "speed_kmh", "rpm", "pedal_gas_raw", "pedal_gas", "accel_ms2"]
-                   + list(extra_map) + ["poll_hz", "score_raw", "score_smooth", "style", "label"])
+                   + list(extra_map) + ["poll_hz", "score_raw", "score_smooth", "style", "status", "label"])
         writer = None
         if not args.no_log:
             os.makedirs(LOG_DIR, exist_ok=True)
@@ -468,7 +521,7 @@ def main() -> None:
             writer.writerow(columns)
             print(f"[i] Rekaman CSV: {log_path}")
 
-        poller = OBDPoller(session, pid_map, extra_map, fast)
+        poller = OBDPoller(session, pid_map, extra_map, fast, spec)
         poller.start()
 
         print(f"\nScan berjalan @ {args.rate:.1f} Hz. Tekan Ctrl+C untuk berhenti.\n")
@@ -508,10 +561,23 @@ def main() -> None:
             row["pedal_gas"] = correct_pedal(row["pedal_gas_raw"], pmin, pmax) if pmax is not None else None
             extras = {n: snap[n][0] for n in extra_map if n in snap}
             tick += 1
-            if clf and poller.accel_ready:
+            # status: prediksi | isi_window | lambat (< min_speed) | tunggu_accel | log
+            if not clf:
+                status = "log"
+            elif not poller.accel_ready:
+                status = "tunggu_accel"
+            elif row["speed_kmh"] < min_speed:
+                # Baris ini dibuang saat training -> jangan diprediksi. Label terakhir
+                # ditahan; jendela dimulai lagi (Dataset: baris dibuang = segmen baru).
+                clf.buffer.clear()
+                status = "lambat"
+            else:
                 clf.push(row)
-                if clf.ready and tick % args.predict_every == 0:
-                    raw, smoothed, style = clf.predict()
+                status = "isi_window"
+                if clf.ready:
+                    status = "prediksi"
+                    if tick % args.predict_every == 0:
+                        raw, smoothed, style = clf.predict()
 
             if writer:
                 writer.writerow([f"{time.time():.3f}", f"{now - t0:.3f}",
@@ -522,17 +588,21 @@ def main() -> None:
                                 + [f"{poller.cycle_hz:.2f}",
                                    "" if raw is None else f"{raw:.4f}",
                                    "" if smoothed is None else f"{smoothed:.4f}",
-                                   style, args.label])
+                                   style, status, args.label])
                 n_rows += 1
                 if n_rows % 50 == 0:
                     log_file.flush()
 
-            if clf and smoothed is not None:
+            if clf and status == "lambat":
+                held = f"tahan {style}" if style else "belum ada label"
+                head = f"[< {min_speed:g} km/jam, {held}] | "
+            elif clf and status == "prediksi" and smoothed is not None:
                 filled = int(max(0.0, min(1.0, smoothed)) * 20)
                 color = "\033[91m" if style == "RACING" else "\033[92m"
                 head = f"[{'#' * filled}{'-' * (20 - filled)}] {color}{style:<7}\033[0m {smoothed:.3f} | "
             elif clf:
-                head = f"[mengisi window {len(clf.buffer):>2}/{clf.window}] | "
+                held = f", tahan {style}" if style else ""
+                head = f"[mengisi window {len(clf.buffer):>2}/{clf.window}{held}] | "
             else:
                 head = "[LOG] "
             pedal_txt = f"{row['pedal_gas']:5.1f}%" if row["pedal_gas"] is not None else f"raw {row['pedal_gas_raw']:5.1f}%"

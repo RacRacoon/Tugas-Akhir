@@ -39,7 +39,9 @@ GAP_S = 1.0
 # untuk kedua kelas) yang boleh ada di sini — bukan ambang rpm/pedal/speed
 # per kelas. Label "normal" vs "racing" berasal dari SESI rekaman (niat
 # pengemudi saat itu), bukan dari nilai fitur.
-MIN_SPEED_KMH = 15     # buang baris mobil diam; identik di kedua kelas
+MIN_SPEED_KMH = 8      # buang baris mobil diam/merayap; identik di kedua kelas.
+                       # Ditulis ke features.json -> program live (BeamNG & OBD)
+                       # juga tidak memprediksi di bawah kecepatan ini.
 
 BASE_DIR     = os.path.dirname(os.path.abspath(__file__))
 REKAMAN_DIR  = os.path.join(BASE_DIR, 'rekaman')

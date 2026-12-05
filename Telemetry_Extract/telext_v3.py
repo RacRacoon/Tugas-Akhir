@@ -51,6 +51,8 @@ OUTGAUGE_MIN_LEN = 52      # sampai field throttle (offset 48 + 4)
 SPEED_RES_KMH = 1.0        # resolusi PID 0D
 ACCEL_MA_LEN  = 3          # m pada Persamaan moving average (Tabel hyperparameter)
 ACCEL_CLIP    = 15.0       # m/s^2
+GAP_S         = 1.0        # jeda > ini = segmen baru (sama dengan Dataset.GAP_S)
+MIN_SPEED_KMH = 8.0        # default bila features.json lama tidak memuatnya
 
 FIELDS = ['timestamp', 'car', 'speed_kmh', 'rpm', 'pedal_gas']
 
@@ -69,11 +71,15 @@ class AccelEstimator:
     Dataset.add_accel_from_speed() dan OBDPoller._update_accel():
         a_i = (v_i - v_{i-1}) / (t_i - t_{i-1}),  v dalam m/s (sudah dibulatkan)
         accel = rata-rata ACCEL_MA_LEN nilai a terakhir, di-clip +-ACCEL_CLIP
+    Jeda > GAP_S (atau waktu mundur) = segmen baru: riwayat dikosongkan,
+    sama seperti Dataset.assign_segments() memulai segmen baru.
     """
 
-    def __init__(self, ma_len: int = ACCEL_MA_LEN, clip: float = ACCEL_CLIP):
+    def __init__(self, ma_len: int = ACCEL_MA_LEN, clip: float = ACCEL_CLIP,
+                 gap_s: float = GAP_S):
         self.hist = deque(maxlen=ma_len)
         self.clip = clip
+        self.gap_s = gap_s
         self.prev = None   # (v m/s, t)
 
     def reset(self):
@@ -84,7 +90,9 @@ class AccelEstimator:
         v = speed_kmh / 3.6
         if self.prev is not None:
             dt = t - self.prev[1]
-            if dt > 1e-3:
+            if dt <= 0 or dt > self.gap_s:
+                self.hist.clear()
+            elif dt > 1e-3:
                 self.hist.append((v - self.prev[0]) / dt)
         self.prev = (v, t)
         a = sum(self.hist) / len(self.hist) if self.hist else 0.0
