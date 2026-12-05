@@ -1,3 +1,5 @@
+import argparse
+import glob
 import os
 
 import numpy as np
@@ -18,6 +20,9 @@ RECORDED_FEATURES = ['speed_kmh', 'rpm', 'pedal_gas']
 DERIVED_FEATURES  = ['accel_ms2']
 FEATURES = RECORDED_FEATURES + DERIVED_FEATURES
 
+# Kelas = nama subfolder di folder rekaman: rekaman/normal/*.csv, rekaman/racing/*.csv
+CLASSES = ['normal', 'racing']
+
 # Nama kolom lama -> baru. Rekaman v1/v2 (telext_advanced/telext_v2) masih
 # menamai pedal gas 'throttle' (nilainya sama: input pedal 0..100 %).
 COLUMN_ALIASES = {'throttle': 'pedal_gas'}
@@ -27,7 +32,7 @@ ACCEL_MA_LEN  = 3      # m pada moving average akselerasi (Tabel hyperparameter)
 ACCEL_CLIP    = 15.0   # m/s^2, sama dengan CLIP_SPECS training & OBDPoller
 
 # Selisih timestamp antar baris (detik) yang dianggap sebagai putusnya rekaman.
-# Perekaman 10 Hz -> jarak normal ~0.1 s. Lebih dari ini = sesi baru / ada bagian hilang.
+# Perekaman 10 Hz -> jarak normal ~0.1 s. Lebih dari ini = ada bagian hilang.
 GAP_S = 1.0
 
 # Filter untuk membuang data ambigu. HANYA filter fisik netral (berlaku sama
@@ -35,6 +40,10 @@ GAP_S = 1.0
 # per kelas. Label "normal" vs "racing" berasal dari SESI rekaman (niat
 # pengemudi saat itu), bukan dari nilai fitur.
 MIN_SPEED_KMH = 15     # buang baris mobil diam; identik di kedua kelas
+
+BASE_DIR     = os.path.dirname(os.path.abspath(__file__))
+REKAMAN_DIR  = os.path.join(BASE_DIR, 'rekaman')
+OUTPUT_PATH  = os.path.join(BASE_DIR, 'dataset_labeled.csv')
 
 
 # ============================================================
@@ -76,7 +85,7 @@ def assign_segments(df: pd.DataFrame) -> pd.Series:
     Segmen = potongan baris yang benar-benar berurutan di waktu.
     Segmen baru dimulai jika:
       - ada baris di antaranya yang dibuang (filter / NaN),
-      - timestamp mundur atau melompat lebih dari GAP_S (sesi rekaman berbeda).
+      - timestamp mundur atau melompat lebih dari GAP_S.
     Sliding window di training.py hanya boleh berada di dalam satu segmen,
     sehingga tidak ada window yang menyambung dua kejadian yang tidak berhubungan.
     """
@@ -108,104 +117,146 @@ def add_accel_from_speed(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def prepare_class(path: str, label: str, keep_fn, seg_offset: int) -> tuple:
-    df, n_invalid = load_recording(path)
-    n_loaded = len(df) + n_invalid
-
-    df = add_accel_from_speed(df)
-    n_accel_nan = int(df['accel_ms2'].isna().sum())
-
-    keep = keep_fn(df) & df['accel_ms2'].notna()
-    n_filtered = int((~keep).sum()) - n_accel_nan
-    df = df[keep].copy()
-    if df.empty:
-        raise ValueError(f"{os.path.basename(path)}: semua baris terbuang oleh filter.")
-
-    df['segment'] = assign_segments(df) + seg_offset
-    df['label'] = label
-
-    seg_len = df.groupby('segment').size()
-    stats = {
-        'label': label, 'loaded': n_loaded, 'invalid': n_invalid,
-        'filtered': n_filtered, 'accel_nan': n_accel_nan, 'kept': len(df),
-        'segments': len(seg_len),
-        'seg_min': int(seg_len.min()), 'seg_med': int(seg_len.median()),
-        'seg_max': int(seg_len.max()),
-        'dt_med': float(df.groupby('segment')['timestamp'].diff().median()),
-    }
-    return df, stats
-
-
 def keep_idle_removed(df: pd.DataFrame) -> pd.Series:
     """Filter netral: buang baris mobil diam. Sama untuk kedua kelas, jadi
     tidak mendefinisikan 'normal'/'racing' lewat nilai fitur."""
     return df['speed_kmh'] >= MIN_SPEED_KMH
 
 
-keep_normal = keep_idle_removed
-keep_racing = keep_idle_removed
-
-
 # ============================================================
-# MERGE
+# SESI
 # ============================================================
-def merge_beamng_data(normal_path: str, racing_path: str, output_name: str = 'dataset_labeled.csv'):
+def driver_from_filename(path: str, label: str) -> str:
     """
-    Menggabungkan data Normal dan Racing, menyamakan fiturnya dengan OBD-II,
-    memberi id `segment`, lalu menyimpan sebagai CSV siap training.
+    Nama file dari telext_v3.py: <label>_<pengemudi>_<YYYYmmdd>_<HHMMSS>.csv.
+    File dengan nama lain (mis. rekaman lama Normal.csv) -> 'tidak-diketahui'.
+    """
+    parts = os.path.splitext(os.path.basename(path))[0].split('_')
+    if len(parts) >= 4 and parts[0] == label and parts[-2].isdigit() and parts[-1].isdigit():
+        return '_'.join(parts[1:-2])
+    return 'tidak-diketahui'
+
+
+def session_sort_key(name: str) -> tuple:
+    """Urut sesi menurut waktu rekam (<YYYYmmdd>_<HHMMSS> di akhir nama), bukan abjad
+    (nama pengemudi ada sebelum tanggal). Nama tanpa waktu ditaruh paling awal."""
+    parts = os.path.splitext(os.path.basename(name))[0].split('_')
+    if len(parts) >= 2 and parts[-2].isdigit() and parts[-1].isdigit():
+        return (1, parts[-2] + parts[-1], name)
+    return (0, '', name)
+
+
+def find_sessions(rekaman_dir: str) -> list:
+    """Semua file sesi: rekaman/<kelas>/*.csv, urut waktu rekam."""
+    sessions = []
+    for label in CLASSES:
+        for path in sorted(glob.glob(os.path.join(rekaman_dir, label, '*.csv')), key=session_sort_key):
+            sessions.append((label, path))
+    return sessions
+
+
+def prepare_session(path: str, label: str, seg_offset: int) -> tuple:
+    df, n_invalid = load_recording(path)
+    n_loaded = len(df) + n_invalid
+    duration_min = (df['timestamp'].max() - df['timestamp'].min()) / 60 if len(df) else 0.0
+
+    df = add_accel_from_speed(df)
+    keep = keep_idle_removed(df) & df['accel_ms2'].notna()
+    df = df[keep].copy()
+
+    session = os.path.splitext(os.path.basename(path))[0]
+    stats = {'session': session, 'label': label, 'driver': driver_from_filename(path, label),
+             'loaded': n_loaded, 'kept': len(df), 'minutes': duration_min,
+             'hz': np.nan, 'segments': 0}
+    if df.empty:
+        return df, stats
+
+    df['segment'] = assign_segments(df) + seg_offset
+    df['label'] = label
+    df['session'] = session
+    df['driver'] = stats['driver']
+    stats['segments'] = int(df['segment'].nunique())
+    dt_med = float(df.groupby('segment')['timestamp'].diff().median())
+    stats['hz'] = 1.0 / dt_med if dt_med > 0 else np.nan
+    return df, stats
+
+
+# ============================================================
+# GABUNG SEMUA SESI
+# ============================================================
+def build_dataset(rekaman_dir: str = REKAMAN_DIR, output_path: str = OUTPUT_PATH):
+    """
+    Menggabungkan SEMUA file sesi di rekaman/normal/ dan rekaman/racing/,
+    menyamakan fiturnya dengan OBD-II, memberi id `segment` dan `session`,
+    lalu menulis ulang dataset_labeled.csv.
+
+    File rekaman TIDAK diubah atau dihapus. Untuk membuang satu sesi,
+    pindahkan filenya ke rekaman/_buang/ lalu jalankan ulang skrip ini.
 
     PENTING:
-      - Baris TIDAK di-shuffle dan TIDAK disambung lintas segmen.
-      - Kolom `segment` dipakai training.py untuk membuat window dan membagi
-        train/val/test tanpa kebocoran (window overlap antar split).
-      - Label "normal"/"racing" murni dari sesi rekaman (nama file).
+      - Baris TIDAK di-shuffle dan TIDAK disambung lintas segmen/sesi.
+      - Kolom `segment` dipakai training.py untuk membuat window tanpa
+        kebocoran; kolom `session` dipakai untuk menyisihkan sesi uji.
+      - Label "normal"/"racing" murni dari folder sesi, bukan dari ambang fitur.
     """
-    for p in (normal_path, racing_path):
-        if not os.path.exists(p):
-            print(f"File {p} tidak ditemukan!")
-            return None
+    sessions = find_sessions(rekaman_dir)
+    counts = {c: sum(1 for lbl, _ in sessions if lbl == c) for c in CLASSES}
+    empty = [c for c in CLASSES if counts[c] == 0]
+    if empty:
+        print(f"Tidak ada file sesi untuk kelas {empty} di {rekaman_dir}.")
+        print("Rekam dulu, contoh: python Telemetry_Extract/telext_v3.py normal --driver rakan")
+        print(f"{os.path.basename(output_path)} TIDAK diubah.")
+        return None
 
-    df_normal, st_n = prepare_class(normal_path, 'normal', keep_normal, seg_offset=0)
-    df_racing, st_r = prepare_class(racing_path, 'racing', keep_racing,
-                                    seg_offset=int(df_normal['segment'].max()) + 1)
+    frames, all_stats = [], []
+    seg_offset = 0
+    for label, path in sessions:
+        df, st = prepare_session(path, label, seg_offset)
+        all_stats.append(st)
+        if not df.empty:
+            frames.append(df)
+            seg_offset = int(df['segment'].max()) + 1
 
-    cols = ['timestamp', 'label', 'segment'] + FEATURES
-    df_combined = pd.concat([df_normal[cols], df_racing[cols]], axis=0, ignore_index=True)
+    cols = ['timestamp', 'label', 'session', 'driver', 'segment'] + FEATURES
+    df_combined = pd.concat([f[cols] for f in frames], axis=0, ignore_index=True)
 
-    print("-" * 60)
-    print(f"FITUR (setara OBD-II): {FEATURES}")
-    print("STATS PEMBERSIHAN DATA:")
-    for st in (st_n, st_r):
-        print(f"  {st['label']:<7}: dimuat {st['loaded']:>6} | rusak {st['invalid']:>4} "
-              f"| awal-segmen(akselerasi) {st['accel_nan']:>3} | terfilter {st['filtered']:>5} "
-              f"| dipakai {st['kept']:>6}")
-        print(f"           segmen {st['segments']:>3} "
-              f"(panjang min/median/maks = {st['seg_min']}/{st['seg_med']}/{st['seg_max']} baris) "
-              f"| dt median {st['dt_med']:.3f} s (~{1 / st['dt_med']:.1f} Hz)")
-    print(f"  Total  : {len(df_combined):>6} baris")
-    print("-" * 60)
+    print("-" * 92)
+    print(f"Folder rekaman : {rekaman_dir}")
+    print(f"Fitur (OBD-II) : {FEATURES}")
+    print("-" * 92)
+    print(f"{'kelas':<7} {'sesi':<36} {'pengemudi':<14} {'menit':>6} {'Hz':>5} {'dimuat':>7} {'dipakai':>8} {'seg':>4}")
+    for st in all_stats:
+        hz = f"{st['hz']:.1f}" if st['hz'] == st['hz'] else '-'
+        flag = '  <- kosong setelah filter' if st['kept'] == 0 else ''
+        print(f"{st['label']:<7} {st['session'][:36]:<36} {st['driver'][:14]:<14} {st['minutes']:>6.1f} "
+              f"{hz:>5} {st['loaded']:>7} {st['kept']:>8} {st['segments']:>4}{flag}")
+    print("-" * 92)
+    for label in CLASSES:
+        sub = df_combined[df_combined['label'] == label]
+        print(f"  {label:<7}: {sub['session'].nunique()} sesi, {sub['driver'].nunique()} pengemudi, "
+              f"{len(sub)} baris (~{len(sub) / 600:.1f} menit dipakai)")
+    print("-" * 92)
     print("Ringkasan fitur per kelas (min / median / maks):")
     for col in FEATURES:
         parts = []
         for lbl, g in df_combined.groupby('label'):
             parts.append(f"{lbl} {g[col].min():.2f}/{g[col].median():.2f}/{g[col].max():.2f}")
         print(f"  {col:<10}: " + " | ".join(parts))
-    print("-" * 60)
-    print("Distribusi label akhir:")
-    print(df_combined['label'].value_counts().to_string())
-    print("-" * 60)
-    print("NOTE: Tidak di-shuffle. Window & split dilakukan per segmen di training.py.")
+    n_clip = int((df_combined['accel_ms2'].abs() >= ACCEL_CLIP).sum())
+    if n_clip:
+        print(f"  PERIKSA: {n_clip} baris akselerasi menempel di +-{ACCEL_CLIP:g} m/s^2 (tabrakan?)")
+    print("-" * 92)
 
-    df_combined.to_csv(output_name, index=False)
-    print(f"Dataset tersimpan di: {output_name}")
+    df_combined.to_csv(output_path, index=False)
+    print(f"Dataset tersimpan di: {output_path}")
     print(f"Kolom: {df_combined.columns.tolist()}")
     return df_combined
 
 
 if __name__ == '__main__':
-    base_dir    = os.path.dirname(os.path.abspath(__file__))
-    normal_path = os.path.join(base_dir, 'Normal.csv')
-    racing_path = os.path.join(base_dir, 'Racing.csv')
-    output_path = os.path.join(base_dir, 'dataset_labeled.csv')
-
-    merge_beamng_data(normal_path, racing_path, output_name=output_path)
+    ap = argparse.ArgumentParser(description='Gabungkan semua sesi rekaman menjadi dataset_labeled.csv.')
+    ap.add_argument('--dir', default=REKAMAN_DIR,
+                    help='folder rekaman berisi subfolder normal/ dan racing/ (default training/rekaman)')
+    ap.add_argument('--out', default=OUTPUT_PATH, help='file keluaran (default training/dataset_labeled.csv)')
+    args = ap.parse_args()
+    build_dataset(args.dir, args.out)

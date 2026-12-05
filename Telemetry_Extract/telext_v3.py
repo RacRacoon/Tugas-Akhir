@@ -25,6 +25,11 @@ Beda dari telext_v2.py:
 
 Aktifkan di BeamNG.drive: Options > Other > Protocols > OutGauge,
 IP 127.0.0.1, port 4444.
+
+Pemakaian (satu perintah = satu sesi = satu file baru, tidak pernah menimpa):
+    python Telemetry_Extract/telext_v3.py normal --driver rakan
+    python Telemetry_Extract/telext_v3.py racing --driver budi
+-> training/rekaman/<kelas>/<kelas>_<pengemudi>_<YYYYmmdd_HHMMSS>.csv
 """
 
 import csv
@@ -32,7 +37,6 @@ import os
 import select
 import socket
 import struct
-import sys
 import time
 from collections import deque
 
@@ -40,7 +44,6 @@ from collections import deque
 # KONFIGURASI
 # ============================================================
 OUTGAUGE_ADDR    = ('127.0.0.1', 4444)
-CSV_FILE         = 'Extracted_v3.csv'
 RATE_HZ          = 10.0    # sama dengan laju aliran data OBD-II (10,3 Hz terukur)
 STALE_S          = 0.5     # paket lebih tua dari ini dianggap tidak ada
 OUTGAUGE_MIN_LEN = 52      # sampai field throttle (offset 48 + 4)
@@ -116,35 +119,38 @@ def make_socket(addr) -> socket.socket:
 
 
 # ============================================================
-# REKAM
+# REKAM: satu file per sesi, nama otomatis, tidak pernah menimpa
 # ============================================================
-def check_header(path: str):
-    """Hentikan jika CSV lama punya skema kolom berbeda (hindari file campur)."""
-    if not os.path.isfile(path) or os.path.getsize(path) == 0:
-        return
-    with open(path, newline='') as f:
-        header = next(csv.reader(f), [])
-    if header != FIELDS:
-        sys.exit(f'Header {path} beda dengan skema v3 {FIELDS}. Pakai nama file lain atau hapus file lama.')
+def safe_name(text: str) -> str:
+    """Nama pengemudi aman untuk nama file: huruf kecil, angka, dan '-'."""
+    cleaned = ''.join(ch if ch.isalnum() else '-' for ch in text.strip().lower())
+    return '-'.join(part for part in cleaned.split('-') if part) or 'tanpa-nama'
 
 
-def record(csv_file: str = CSV_FILE):
-    check_header(csv_file)
+def session_path(out_dir: str, label: str, driver: str) -> str:
+    """training/rekaman/<label>/<label>_<driver>_<YYYYmmdd_HHMMSS>.csv"""
+    folder = os.path.join(out_dir, label)
+    os.makedirs(folder, exist_ok=True)
+    return os.path.join(folder, f"{label}_{safe_name(driver)}_{time.strftime('%Y%m%d_%H%M%S')}.csv")
+
+
+def record(csv_file: str, duration: float = 0.0):
     g_sock = make_socket(OUTGAUGE_ADDR)
 
     interval  = 1.0 / RATE_HZ
     latest_g  = None
     t_g       = 0.0
-    next_tick = time.perf_counter() + interval
+    t_start   = time.perf_counter()
+    next_tick = t_start + interval
     saved = skipped = 0
-    is_new = not os.path.isfile(csv_file) or os.path.getsize(csv_file) == 0
 
-    print(f'Recording ke {csv_file} ({RATE_HZ:.0f} Hz, kolom {FIELDS}). Ctrl+C untuk berhenti.\n')
+    print(f'Sesi baru: {csv_file}')
+    print(f'{RATE_HZ:.0f} Hz, kolom {FIELDS}. Ctrl+C untuk berhenti.\n')
 
-    with open(csv_file, mode='a', newline='', buffering=1) as f:
+    # mode 'x' = gagal kalau file sudah ada, jadi rekaman lama tidak mungkin tertimpa
+    with open(csv_file, mode='x', newline='', buffering=1) as f:
         writer = csv.DictWriter(f, fieldnames=FIELDS)
-        if is_new:
-            writer.writeheader()
+        writer.writeheader()
 
         try:
             while True:
@@ -156,6 +162,8 @@ def record(csv_file: str = CSV_FILE):
                         latest_g, t_g = parse_outgauge(raw), time.perf_counter()
 
                 now = time.perf_counter()
+                if duration and now - t_start >= duration:
+                    break
                 if now < next_tick:
                     continue
                 next_tick = now + interval if now - next_tick > interval else next_tick + interval
@@ -168,15 +176,35 @@ def record(csv_file: str = CSV_FILE):
                 row = {'timestamp': round(time.time(), 6), **latest_g}
                 writer.writerow(row)
                 saved += 1
-                print(f"\rSAVED {saved:>6} | {row['speed_kmh']:>4.0f} km/h"
+                print(f"\rSAVED {saved:>6} | {saved / RATE_HZ / 60:5.1f} mnt | {row['speed_kmh']:>4.0f} km/h"
                       f" | RPM {row['rpm']:>5d} | PEDAL {row['pedal_gas']:>5.1f}%",
                       end='', flush=True)
 
         except KeyboardInterrupt:
-            print(f'\nBerhenti. {saved} baris tersimpan di {csv_file}.')
+            pass
         finally:
             g_sock.close()
 
+    if saved == 0:
+        os.remove(csv_file)
+        print('\nTidak ada data tersimpan, file sesi dihapus.')
+    else:
+        print(f'\nBerhenti. {saved} baris (~{saved / RATE_HZ / 60:.1f} menit) tersimpan di {csv_file}.')
+        print('Sesi gagal (mis. tabrakan)? Pindahkan file ini ke training/rekaman/_buang/.')
+
+
+def main():
+    import argparse
+    default_dir = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                '..', 'training', 'rekaman'))
+    ap = argparse.ArgumentParser(description='Rekam satu sesi BeamNG (OutGauge) ke file CSV baru.')
+    ap.add_argument('label', choices=['normal', 'racing'], help='kelas sesi ini')
+    ap.add_argument('--driver', required=True, help='nama pengemudi, mis. rakan')
+    ap.add_argument('--out-dir', default=default_dir, help=f'folder rekaman (default {default_dir})')
+    ap.add_argument('--duration', type=float, default=0.0, help='berhenti otomatis setelah N detik (0 = sampai Ctrl+C)')
+    args = ap.parse_args()
+    record(session_path(args.out_dir, args.label, args.driver), args.duration)
+
 
 if __name__ == '__main__':
-    record(sys.argv[1] if len(sys.argv) > 1 else CSV_FILE)
+    main()

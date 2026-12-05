@@ -23,14 +23,23 @@ Gigi, pedal rem, akselerasi lateral, laju yaw, dan kemudi tidak dipakai (tidak a
 
 Alur kerja:
 ```powershell
-python Telemetry_Extract/telext_v3.py Normal.csv      # rekam BeamNG (OutGauge saja, 10 Hz); ulangi untuk Racing.csv
-python training/Dataset.py                            # -> training/dataset_labeled.csv (4 fitur)
+python Telemetry_Extract/telext_v3.py normal --driver rakan   # 1 sesi = 1 file baru di training/rekaman/normal/
+python Telemetry_Extract/telext_v3.py racing --driver rakan   # ... training/rekaman/racing/
+python training/Dataset.py                            # gabung SEMUA sesi -> training/dataset_labeled.csv (4 fitur)
 python training/training.py --no-show                 # -> Models/ (model, scaler, features.json, training_report.json)
 python Driving_Style_Classification/telemetry.py      # klasifikasi real-time di BeamNG
 python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:0B:24:E2 --calibrate-pedal   # sekali, kontak ON mesin mati
 python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:0B:24:E2 --label normal      # klasifikasi di mobil
 ```
-`Dataset.py` menerima rekaman lama (v1/v2, kolom `throttle` otomatis dibaca sebagai `pedal_gas`; kolom `accel_ms2` lama diabaikan dan dihitung ulang) dan log OBD (`drive_logs/*.csv`).
+Struktur rekaman (file tidak pernah ditimpa atau dihapus oleh program):
+```
+training/rekaman/
+├── normal/    normal_<pengemudi>_<YYYYmmdd_HHMMSS>.csv   (1 file = 1 sesi)
+├── racing/    racing_<pengemudi>_<YYYYmmdd_HHMMSS>.csv
+├── _buang/    sesi gagal (tabrakan dll) dipindah ke sini -> diabaikan
+└── arsip_v1/  rekaman lama Percobaan 3 (9 Hz) -> diabaikan; ulang dengan: python training/Dataset.py --dir training/rekaman/arsip_v1
+```
+`training.py` otomatis menyisihkan sesi terakhir tiap kelas sebagai data uji bila tiap kelas punya >= 2 sesi (`--test-session` untuk memilih sendiri, `--split blok` untuk cara lama). `Dataset.py` juga menerima rekaman lama (kolom `throttle` dibaca sebagai `pedal_gas`, `accel_ms2` lama dihitung ulang) dan log OBD (`drive_logs/*.csv`) bila diletakkan di subfolder `normal/`/`racing/`.
 
 ---
 

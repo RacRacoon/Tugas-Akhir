@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 
 # satu sumber kebenaran daftar fitur & aturan fitur dgn Dataset.py
-from Dataset import FEATURES, ACCEL_MA_LEN, ACCEL_CLIP, SPEED_RES_KMH
+from Dataset import FEATURES, ACCEL_MA_LEN, ACCEL_CLIP, SPEED_RES_KMH, session_sort_key
 
 # ============================================================
 # KONFIGURASI
@@ -27,11 +27,17 @@ EPOCHS      = 100
 BATCH_SIZE  = 32
 RANDOM_SEED = 42
 
-# Pembagian data dilakukan per BLOK baris berurutan, bukan per window.
+# Pembagian data:
+#  - mode 'sesi' (default bila tiap kelas punya >= 2 sesi): satu sesi UTUH per
+#    kelas jadi data uji (default: sesi terakhir = rekaman paling baru, atau
+#    pilih sendiri lewat --test-session). Sesi lain dipotong per blok untuk
+#    train/val. Ini menguji model pada sesi yang belum pernah dilihat.
+#  - mode 'blok': semua sesi dipotong per BLOK baris berurutan lalu diacak ke
+#    train/val/test (dipakai otomatis bila ada kelas yang baru punya 1 sesi).
 # Window yang overlap tidak boleh terpisah antara train dan test (kebocoran data).
 BLOCK_ROWS = 200    # ~20 detik pada 10 Hz
 VAL_FRAC   = 0.15
-TEST_FRAC  = 0.15
+TEST_FRAC  = 0.15   # hanya mode 'blok'; di mode 'sesi' porsi uji = isi sesi uji
 
 # FEATURES diimpor dari Dataset.py (lihat import di atas). Urutan ini juga
 # harus dipakai saat inferensi (telemetry.py membaca urutan ini dari
@@ -73,28 +79,68 @@ def make_blocks(df: pd.DataFrame, le: LabelEncoder) -> list:
 
         n_blocks = max(1, len(values) // BLOCK_ROWS)
         y = int(le.transform([label])[0])
+        session = grp['session'].iloc[0] if 'session' in grp.columns else None
         for chunk in np.array_split(values, n_blocks):
-            blocks.append({'y': y, 'values': chunk})
+            blocks.append({'y': y, 'values': chunk, 'session': session})
     return blocks
 
 
-def split_blocks(blocks: list, rng: np.random.Generator) -> dict:
+def split_blocks(blocks: list, rng: np.random.Generator,
+                 val_frac: float = VAL_FRAC, test_frac: float = TEST_FRAC) -> dict:
     """Bagi blok ke train/val/test, terpisah per kelas agar rasio kelas terjaga."""
     split = {'train': [], 'val': [], 'test': []}
+    need = 2 + (1 if test_frac > 0 else 0)
     for cls in sorted({b['y'] for b in blocks}):
         idx = rng.permutation([i for i, b in enumerate(blocks) if b['y'] == cls])
         n = len(idx)
-        if n < 3:
+        if n < need:
             raise ValueError(
-                f"Kelas {cls} hanya punya {n} blok; butuh minimal 3 untuk train/val/test. "
+                f"Kelas {cls} hanya punya {n} blok; butuh minimal {need} untuk dibagi. "
                 "Rekam data lebih banyak."
             )
-        n_test = max(1, round(n * TEST_FRAC))
-        n_val  = max(1, round(n * VAL_FRAC))
+        n_test = max(1, round(n * test_frac)) if test_frac > 0 else 0
+        n_val  = max(1, round(n * val_frac))
         split['test'] += [blocks[i] for i in idx[:n_test]]
         split['val']  += [blocks[i] for i in idx[n_test:n_test + n_val]]
         split['train'] += [blocks[i] for i in idx[n_test + n_val:]]
     return split
+
+
+def choose_test_sessions(df: pd.DataFrame, mode: str, requested: str) -> list:
+    """
+    Tentukan sesi uji. Kembalikan [] untuk mode blok.
+    - requested (dipisah koma): pakai sesi itu (nama file tanpa .csv).
+    - mode 'auto'/'sesi' tanpa requested: sesi terakhir (urut waktu rekam)
+      tiap kelas, asalkan tiap kelas punya >= 2 sesi.
+    """
+    if mode == 'blok':
+        return []
+    if 'session' not in df.columns:
+        if mode == 'sesi' or requested:
+            raise ValueError("Dataset belum punya kolom 'session'. Jalankan ulang Dataset.py.")
+        return []
+
+    per_class = {lbl: sorted(g['session'].unique(), key=session_sort_key) for lbl, g in df.groupby('label')}
+    if requested:
+        chosen = [x.strip() for x in requested.split(',') if x.strip()]
+        known = {s_ for ss in per_class.values() for s_ in ss}
+        unknown = [c for c in chosen if c not in known]
+        if unknown:
+            raise ValueError(f"Sesi {unknown} tidak ada di dataset. Pilihan: {sorted(known)}")
+        for lbl, ss in per_class.items():
+            n_test = sum(1 for x in ss if x in chosen)
+            if n_test == 0 or n_test == len(ss):
+                raise ValueError(f"Kelas '{lbl}' harus punya minimal 1 sesi uji DAN 1 sesi latih.")
+        return chosen
+
+    too_few = [lbl for lbl, ss in per_class.items() if len(ss) < 2]
+    if too_few:
+        msg = f"Kelas {too_few} baru punya 1 sesi"
+        if mode == 'sesi':
+            raise ValueError(msg + "; mode 'sesi' butuh minimal 2 sesi per kelas.")
+        print(f"   CATATAN: {msg} -> pakai pembagian per blok (data uji dari sesi yang sama).")
+        return []
+    return [ss[-1] for ss in per_class.values()]
 
 
 def window_blocks(blocks: list) -> tuple:
@@ -107,7 +153,7 @@ def window_blocks(blocks: list) -> tuple:
     return np.array(X, dtype=np.float32), np.array(y, dtype=np.float32)
 
 
-def prepare_data(file_path: str) -> tuple:
+def prepare_data(file_path: str, split_mode: str = 'auto', test_sessions: str = '') -> tuple:
     df = pd.read_csv(file_path)
     df.columns = df.columns.str.strip().str.lower()
 
@@ -118,7 +164,18 @@ def prepare_data(file_path: str) -> tuple:
     print(f"   Label ditemukan: {list(le.classes_)}")
 
     blocks = make_blocks(df, le)
-    split  = split_blocks(blocks, np.random.default_rng(RANDOM_SEED))
+    rng    = np.random.default_rng(RANDOM_SEED)
+    test_set = choose_test_sessions(df, split_mode, test_sessions)
+    if test_set:
+        rest  = [b for b in blocks if b['session'] not in test_set]
+        split = split_blocks(rest, rng, val_frac=VAL_FRAC / (1 - TEST_FRAC), test_frac=0)
+        split['test'] = [b for b in blocks if b['session'] in test_set]
+        split_info = {'mode': 'sesi', 'test_sessions': list(test_set)}
+        print(f"   Pembagian per SESI. Sesi uji: {test_set}")
+    else:
+        split = split_blocks(blocks, rng)
+        split_info = {'mode': 'blok', 'test_sessions': []}
+        print("   Pembagian per BLOK (train/val/test dari sesi yang sama).")
 
     data = {}
     for name in ('train', 'val', 'test'):
@@ -130,7 +187,7 @@ def prepare_data(file_path: str) -> tuple:
         data[name] = (X, y)
         counts = {c: int((y == i).sum()) for i, c in enumerate(le.classes_)}
         print(f"   [{name:<5}] {len(split[name]):>3} blok -> {len(X):>5} window {counts}")
-    return data, le, df
+    return data, le, df, split_info
 
 
 def single_feature_auc(df: pd.DataFrame, le: LabelEncoder) -> list:
@@ -227,6 +284,10 @@ def main():
     ap.add_argument('--out-dir', default=DEFAULT_OUTPUT_DIR)
     ap.add_argument('--epochs', type=int, default=EPOCHS)
     ap.add_argument('--no-show', action='store_true', help='simpan grafik tanpa membuka jendela plot')
+    ap.add_argument('--split', choices=['auto', 'sesi', 'blok'], default='auto',
+                    help="auto: per sesi bila tiap kelas punya >= 2 sesi, kalau tidak per blok")
+    ap.add_argument('--test-session', default='',
+                    help='sesi uji (nama file tanpa .csv, dipisah koma). Default: sesi terakhir tiap kelas')
     args = ap.parse_args()
     if args.no_show:
         matplotlib.use('Agg')
@@ -247,7 +308,11 @@ def main():
 
     # --- Load, blok, split, window ---
     print("Memuat data (blok -> split -> window, tanpa kebocoran)...")
-    data, le, df_all = prepare_data(args.dataset)
+    try:
+        data, le, df_all, split_info = prepare_data(args.dataset, args.split, args.test_session)
+    except ValueError as exc:
+        print(f"\nError: {exc}")
+        return
     (X_train, y_train), (X_val, y_val), (X_test, y_test) = data['train'], data['val'], data['test']
     print(f"   Shape X train  : {X_train.shape}")
 
@@ -341,6 +406,9 @@ def main():
     val_auc = history.history['val_auc']
     report = {
         'features': FEATURES,
+        'split': split_info,
+        'sessions': ({lbl: sorted(g['session'].unique().tolist()) for lbl, g in df_all.groupby('label')}
+                     if 'session' in df_all.columns else {}),
         'n_params': n_params,
         'classes': list(le.classes_),
         'windows': {k: {'total': int(len(data[k][1])),
