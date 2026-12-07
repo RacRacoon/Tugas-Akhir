@@ -49,7 +49,7 @@ Gigi (PID A4 tidak didukung mobil uji), pedal rem, akselerasi lateral, laju yaw,
 [2] Folder rekaman (sudah disiapkan)
 [3] Rekam sesi NORMAL   ─┐  telext_v3.py normal --driver <nama>
 [4] Rekam sesi UGAL     ─┤  telext_v3.py racing --driver <nama>
-[5] Cek rekaman          ┘  ulangi 3–5 sesi per kelas, beberapa pengemudi
+[5] Cek rekaman          ┘  ulangi: 5–10 pengemudi, min. 1 sesi per kelas per orang
 [6] python training/Dataset.py      (gabung SEMUA sesi)
 [7] python training/training.py --no-show
 [8] Baca hasil di Models/
@@ -103,8 +103,8 @@ Berhenti dengan **Ctrl+C**. Terminal akan menampilkan nama file, jumlah baris, d
 | Mobil, mode transmisi, map, cuaca, dan jam **sama** untuk kedua kelas | Supaya model belajar gaya mengemudi, bukan perbedaan mobil atau gigi |
 | Mode transmisi sebaiknya sama dengan mobil uji (otomatis/manual) | Pola RPM-kecepatan ikut gaya transmisi |
 | **Rute boleh beda** antarsesi, tapi kedua kelas harus melewati jenis jalan yang mirip | Sekarang kecepatan normal maksimal 95 km/jam vs ugal 149 km/jam, jadi model bisa "curang" lewat kecepatan |
-| Maksimal ~15 menit per sesi, 3–5 sesi per kelas | Target sekitar 45–75 menit per kelas |
-| Penulis + 2–3 pengemudi lain | Supaya tidak hafal gaya satu orang |
+| Maksimal ~15 menit per sesi, minimal 1 sesi per kelas per pengemudi | Target sekitar 75–150 menit per kelas (5–10 sesi × 15 menit) |
+| 5–10 pengemudi, termasuk penulis | Supaya tidak hafal gaya satu orang. Sesi 1–2 pengemudi bisa disisihkan utuh sebagai uji "pengemudi baru" |
 | Sesi normal: tetap ada belok, nanjak, berhenti di lampu, sesekali menyalip wajar | Kelas normal jangan cuma "jalan pelan konstan" |
 | Sesi ugal: gas dalam, rem mendadak, zig-zag, menyalip agresif | Sesuai indikator ugal-ugalan di Bab 2 |
 | **Kalau tabrakan: tekan Ctrl+C**, pindahkan file sesi itu ke `_buang/` (atau biarkan kalau tabrakannya di akhir dan potongan sebelumnya mau dipakai), reset mobil, lalu rekam sesi baru | Lonjakan akselerasi tabrakan merusak data (pernah muncul −18,9 m/s²) |

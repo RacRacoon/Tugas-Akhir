@@ -32,10 +32,10 @@ Dari latar belakang di atas, penulis merumuskan masalah dalam Tugas Akhir ini se
 Ruang lingkup penelitian ini dibatasi sebagai berikut:
 \begin{enumerate}
     \item Kelas ugal-ugalan didefinisikan secara operasional lewat skenario rekaman: akselerasi dan pengereman mendadak, penahanan gigi rendah, belokan tajam, serta perpindahan jalur berulang. Niat dan kondisi emosi pengemudi tidak diukur.
-    \item Data latih berasal dari simulator BeamNG.drive melalui protokol UDP OutGauge, yang hanya diambil kecepatan, putaran mesin, dan kedalaman pedal gasnya.
+    \item Data latih berasal dari simulator BeamNG.drive melalui protokol UDP OutGauge. Dari paket itu hanya kecepatan, putaran mesin, dan kedalaman pedal gas yang dipakai.
     \item Pengujian pada kendaraan nyata memakai satu mobil penumpang dari jenis yang lazim dijadikan kendaraan komersial. Data dibaca melalui adaptor ELM327 berkoneksi Bluetooth.
     \item Model yang diimplementasikan berupa arsitektur hibrida CNN-BiLSTM dengan fungsi aktivasi PReLU. Masukannya empat fitur inti: kecepatan, putaran mesin (RPM), kedalaman pedal gas, dan akselerasi longitudinal hasil selisih kecepatan. Besaran lain baru ditambahkan bila tersedia di simulator dan sekaligus pada PID mobil uji.
-    \item Data direkam oleh penulis bersama 10 pengemudi lain dari mobil dengan satu jenis transmisi. Hasilnya mewakili populasi pengemudi secara umum.
+    \item Data simulator direkam oleh 5 sampai 10 pengemudi, termasuk penulis, dengan satu jenis transmisi.
     \item Faktor eksternal di simulator (cuaca, kepadatan lalu lintas, rambu, dan waktu) dibuat tetap agar evaluasi terpusat pada kemampuan algoritma membedakan gaya mengemudi normal dan ugal-ugalan.
 \end{enumerate}
 
