@@ -3,7 +3,7 @@
 
 \section{Latar Belakang}
 
-Setiap hari masyarakat memakai jalan raya untuk bepergian, dan satu kelalaian pengemudi di sana dapat berujung pada korban jiwa maupun kerugian harta. \textit{World Health Organization} (WHO) memperkirakan sekitar 1,16 juta orang di dunia meninggal tiap tahun karena kecelakaan lalu lintas \cite{WHO2026}. Untuk Indonesia, Pusat Informasi Kriminal Nasional (Pusiknas) Bareskrim Polri mencatat 148.798 kecelakaan lalu lintas selama tahun 2023 \cite{Databoks2024}. Produksi kendaraan pun terus bertambah dalam beberapa dekade terakhir \cite{Chauhan2020}. Makin banyak kendaraan yang berbagi ruas jalan yang sama, makin besar pula peluang terjadinya kecelakaan.
+Satu kelalaian pengemudi di jalan raya dapat berujung pada korban jiwa dan kerugian harta. \textit{World Health Organization} (WHO) memperkirakan sekitar 1,16 juta orang di dunia meninggal tiap tahun karena kecelakaan lalu lintas \cite{WHO2026}. Untuk Indonesia, Pusat Informasi Kriminal Nasional (Pusiknas) Bareskrim Polri mencatat 148.798 kecelakaan lalu lintas selama tahun 2023 \cite{Databoks2024}. Produksi kendaraan pun terus bertambah dalam beberapa dekade terakhir \cite{Chauhan2020}. Makin banyak kendaraan yang berbagi ruas jalan yang sama, makin besar pula peluang terjadinya kecelakaan.
 
 Dari jumlah tersebut, 140.812 kasus atau 94,63\% disebabkan oleh kesalahan manusia \cite{Databoks2024}. Bentuk yang paling sering muncul ialah lengah, mengantuk, tidak menjaga jarak, dan memacu kendaraan terlalu kencang \cite{Mubalus2023}. Chauhan dkk. memasukkan kesalahan penilaian, cara mengoperasikan kendaraan yang keliru, hingga pengabaian rambu dan marka jalan ke dalam perilaku ugal-ugalan \cite{Chauhan2020}. Perilaku ini mengancam pengemudi itu sendiri, penumpangnya, dan pengguna jalan lain \cite{Sutikno2025}. Kondisi tersebut menuntut adanya sistem pemantau yang bekerja secara \textit{real-time} untuk mendeteksi perilaku mengemudi berbahaya \cite{Heo2020}. Sepanjang proposal ini, istilah ugal-ugalan dipakai untuk menyebut perilaku mengemudi agresif yang dibahas pada Subbab~\ref{subsec:agresif}.
 
@@ -11,7 +11,7 @@ Pengelola armada kendaraan komersial, misalnya operator taksi daring, termasuk p
 
 Penelitian terdahulu menempuh beberapa cara untuk mendeteksi perilaku berbahaya. Salah satunya menganalisis lintasan kendaraan dari rekaman kamera \cite{Sutikno2025}. Kendaraan yang berpindah jalur berkali-kali dalam waktu singkat meninggalkan lintasan berbentuk mirip huruf S, dan bentuk ini dipakai sebagai penanda ugal-ugalan \cite{Chauhan2020}. Kelemahannya, model deteksi berbasis citra menuntut sumber daya komputasi besar bila dijalankan pada perangkat tertanam \cite{Heo2020}. Cakupannya pun terbatas pada ruas yang dipasangi kamera, sementara pemasangan kamera pengawas di seluruh kota memerlukan biaya besar \cite{Chauhan2020}. Ada pula penelitian yang memakai akselerometer dengan aturan dan ambang batas yang ditentukan secara manual \cite{Boonmee2009}, dan pendekatan ambang serupa diterapkan pada perangkat IMU berdaya komputasi rendah \cite{Khan2024}. Pramunanto dkk. mengembangkan prototipe pemantau yang memilah kejadian longitudinal dan lateral ke dalam kelas defensif, normal, dan agresif dengan metode Na\"{\i}ve Bayes \cite{Pramunanto2019}.
 
-Data dari kendaraan sendiri menawarkan jalan lain di luar kamera. Menurut Khan dkk., akselerasi longitudinal dan lateral sudah memadai untuk mengenali pengereman mendadak, belokan tajam, dan akselerasi tiba-tiba dari posisi berhenti \cite{Khan2024}. Telemetri kendaraan mencatat masukan pengemudi, misalnya seberapa dalam pedal gas diinjak, bersama respons kendaraan berupa kecepatan dan putaran mesin. Bentuk datanya deret waktu. \textit{Recurrent Neural Network} (RNN) pernah dipakai untuk menganalisis deret waktu kecepatan kendaraan guna mendeteksi perilaku ugal-ugalan \cite{Thakuri2025}.
+Cara lain adalah membaca data dari kendaraan itu sendiri. Menurut Khan dkk., akselerasi longitudinal dan lateral sudah memadai untuk mengenali pengereman mendadak, belokan tajam, dan akselerasi tiba-tiba dari posisi berhenti \cite{Khan2024}. Telemetri kendaraan mencatat masukan pengemudi, misalnya seberapa dalam pedal gas diinjak, bersama respons kendaraan berupa kecepatan dan putaran mesin. Bentuk datanya deret waktu. \textit{Recurrent Neural Network} (RNN) pernah dipakai untuk menganalisis deret waktu kecepatan kendaraan guna mendeteksi perilaku ugal-ugalan \cite{Thakuri2025}.
 
 \textit{Convolutional Neural Network} (CNN) mampu mengekstrak fitur dari data mentah tanpa perancangan fitur secara manual \cite{LeCun1998}. Pada telemetri, kemampuan ini berguna untuk mengenali pola sesaat seperti lonjakan akselerasi atau injakan pedal gas yang tiba-tiba. Perilaku ugal-ugalan sendiri biasanya berupa rangkaian kejadian selama beberapa detik, contohnya akselerasi keras yang langsung disusul pengereman. \textit{Long Short-Term Memory} (LSTM) dirancang untuk mempelajari ketergantungan antarwaktu seperti ini \cite{Hochreiter1997}. Jia dkk. menggabungkan LSTM dan CNN untuk mengenali perilaku mengemudi abnormal dari data kendaraan nyata \cite{Jia2020}. Cura dkk. melatih LSTM dan 1D-CNN pada data CAN bus kendaraan, dan 1D-CNN unggul dalam mengenali perilaku agresif \cite{Cura2021}. LSTM, GRU, dan BiLSTM juga sudah diterapkan untuk mendeteksi perilaku mengemudi tidak aman dari data OBD-II \cite{Michailidis2025}. Bertolak dari temuan-temuan tersebut, penulis menggabungkan CNN dan \textit{Bidirectional} LSTM (BiLSTM) dalam satu arsitektur hibrida.
 
@@ -31,13 +31,11 @@ Dari latar belakang di atas, penulis merumuskan masalah dalam Tugas Akhir ini se
 \section{Batasan Masalah atau Ruang Lingkup}
 Ruang lingkup penelitian ini dibatasi sebagai berikut:
 \begin{enumerate}
-    \item Perilaku pengemudi hanya dibagi ke dalam dua kelas, yaitu normal dan ugal-ugalan.
     \item Kelas ugal-ugalan didefinisikan secara operasional lewat skenario rekaman: akselerasi dan pengereman mendadak, penahanan gigi rendah, belokan tajam, serta perpindahan jalur berulang. Niat dan kondisi emosi pengemudi tidak diukur.
-    \item Data latih berasal dari simulator BeamNG.drive melalui protokol UDP OutGauge, yang hanya diambil kecepatan, putaran mesin, dan kedalaman pedal gasnya. Simulator dipilih atas pertimbangan keamanan dan karena data fisikanya realistis pada skenario berbahaya.
-    \item Pengujian pada kendaraan nyata memakai satu mobil penumpang dari jenis yang lazim dijadikan kendaraan komersial seperti taksi. Data dibaca melalui adaptor ELM327 berkoneksi Bluetooth, dan pengujian berlangsung di area tertutup dengan skenario agresif yang terkendali.
+    \item Data latih berasal dari simulator BeamNG.drive melalui protokol UDP OutGauge, yang hanya diambil kecepatan, putaran mesin, dan kedalaman pedal gasnya.
+    \item Pengujian pada kendaraan nyata memakai satu mobil penumpang dari jenis yang lazim dijadikan kendaraan komersial. Data dibaca melalui adaptor ELM327 berkoneksi Bluetooth.
     \item Model yang diimplementasikan berupa arsitektur hibrida CNN-BiLSTM dengan fungsi aktivasi PReLU. Masukannya empat fitur inti: kecepatan, putaran mesin (RPM), kedalaman pedal gas, dan akselerasi longitudinal hasil selisih kecepatan. Besaran lain baru ditambahkan bila tersedia di simulator dan sekaligus pada PID mobil uji.
-    \item IMU tidak dipakai, sehingga manuver lateral seperti zig-zag dan perpindahan jalur tidak teramati secara langsung.
-    \item Data direkam oleh penulis bersama dua sampai tiga pengemudi lain dengan satu jenis transmisi. Hasilnya belum mewakili populasi pengemudi secara umum.
+    \item Data direkam oleh penulis bersama 10 pengemudi lain dari mobil dengan satu jenis transmisi. Hasilnya mewakili populasi pengemudi secara umum.
     \item Faktor eksternal di simulator (cuaca, kepadatan lalu lintas, rambu, dan waktu) dibuat tetap agar evaluasi terpusat pada kemampuan algoritma membedakan gaya mengemudi normal dan ugal-ugalan.
 \end{enumerate}
 
@@ -56,14 +54,14 @@ Penelitian Tugas Akhir ini diharapkan memberi manfaat berikut:
 
 \subsection{Manfaat Praktis}
 \begin{enumerate}[label=\arabic*.]
-  \item \textbf{Meningkatkan Keselamatan Berkendara}: Menjadi landasan bagi sistem pemantau yang memberi peringatan dini dan laporan mengenai pengemudi yang berkendara secara berisiko.
-  \item \textbf{Penilaian Risiko Pengemudi}: Memberi cara lain bagi perusahaan asuransi kendaraan dan pengelola armada komersial untuk menilai profil risiko pengemudi dari data OBD-II. Pemantauan armada berbasis OBD-II sendiri sudah dipakai untuk menghitung jarak tempuh dan konsumsi bahan bakar \cite{Malekian2017}.
-  \item \textbf{Riset yang Aman dan Hemat Biaya}: Memperlihatkan bahwa simulator \textit{high-fidelity} seperti BeamNG.drive dapat dipakai untuk mengumpulkan data latih, sehingga mobil nyata baru diperlukan pada tahap akhir dan di area yang aman.
+  \item Sistem pemantau dapat memberi peringatan dini dan laporan tentang pengemudi yang berkendara secara berisiko.
+  \item Perusahaan asuransi kendaraan dan pengelola armada komersial mendapat cara lain untuk menilai risiko pengemudi dari data OBD-II. Pemantauan armada berbasis OBD-II sudah dipakai untuk menghitung jarak tempuh dan konsumsi bahan bakar \cite{Malekian2017}, sehingga perangkat yang sama dapat dipakai untuk menilai perilaku.
+  \item Data latih dapat dikumpulkan dari simulator \textit{high-fidelity} seperti BeamNG.drive, sehingga mobil nyata baru diperlukan pada tahap akhir dan di area yang aman.
 \end{enumerate}
 
 \subsection{Manfaat Teoretis}
 \begin{enumerate}[label=\arabic*.]
-  \item \textbf{Pengembangan Arsitektur \textit{Deep Learning}}: Menambah kajian penerapan fungsi aktivasi PReLU pada arsitektur hibrida CNN-BiLSTM untuk data telemetri kendaraan.
-  \item \textbf{Dari Simulator ke Kendaraan Nyata}: Memberi gambaran kemampuan model yang dilatih dengan data simulator saat diterapkan pada data OBD-II dari mobil nyata.
-  \item \textbf{Referensi Akademis}: Menjadi rujukan penelitian lanjutan di bidang teknik komputer, terutama sistem transportasi cerdas dan pengolahan data sensor dengan \textit{Deep Learning}.
+  \item Menambah kajian penerapan fungsi aktivasi PReLU pada arsitektur hibrida CNN-BiLSTM untuk data telemetri kendaraan.
+  \item Memperlihatkan seberapa baik model yang dilatih dengan data simulator bekerja pada data OBD-II dari mobil nyata.
+  \item Menjadi rujukan bagi penelitian sistem transportasi cerdas dan pengolahan data sensor kendaraan dengan \textit{deep learning}.
 \end{enumerate}

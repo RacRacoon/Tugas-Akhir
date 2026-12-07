@@ -75,7 +75,7 @@ Kurva pelatihan memperlihatkan model hampir tidak belajar. Selama 19 \textit{epo
 Dibandingkan model dasar, Percobaan 1 membuang \textit{jerk}, mengambil akselerasi longitudinal dan lateral serta laju yaw dari MotionSim, memperkecil ukuran lapisan sesuai Tabel~\ref{tab:arsitektur}, dan mengganti LeakyReLU dengan PReLU.
 
 \subsection{Percobaan 1}
-Hasil Percobaan 1 pada data uji ditunjukkan oleh Tabel~\ref{tab:cm-1} dan Tabel~\ref{tab:metrik-1}. Akurasinya 88\%. Semua jendela normal dikenali dengan benar, tetapi 29 dari 144 jendela ugal-ugalan (20\%) diprediksi normal. Satu dari lima kejadian ugal-ugalan lolos tanpa terdeteksi.
+Hasil Percobaan 1 pada data uji ditunjukkan oleh Tabel~\ref{tab:cm-1} dan Tabel~\ref{tab:metrik-1}. Akurasinya 88\%. Semua jendela normal dikenali dengan benar, tetapi 29 dari 144 jendela ugal-ugalan (20\%) lolos sebagai normal.
 
 \begin{table}[H]
   \centering
@@ -180,7 +180,7 @@ Untuk mengetahui fitur yang paling menentukan, penulis menghitung AUC setiap fit
   \end{tabular}
 \end{table}
 
-Putaran mesin dan posisi gigi muncul sebagai pembeda terkuat. Di sesi normal, 54\% cuplikan berada pada gigi 7. Di sesi ugal-ugalan, sebagian besar cuplikan berada pada gigi 3 sampai 5 dengan putaran mesin yang lebih tinggi. Temuan ini sejalan dengan indikator perilaku agresif pada BAB II. Fitur gerak lateral dan kemudi membedakan kelas lewat variasinya dalam satu jendela, dan pola variasi seperti inilah yang ditangkap oleh lapisan konvolusi dan LSTM.
+Putaran mesin dan posisi gigi muncul sebagai pembeda terkuat. Di sesi normal, 54\% cuplikan berada pada gigi 7. Di sesi ugal-ugalan, sebagian besar cuplikan berada pada gigi 3 sampai 5 dengan putaran mesin yang lebih tinggi. Temuan ini sejalan dengan indikator perilaku agresif pada BAB II. Fitur gerak lateral dan kemudi membedakan kelas lewat variasinya dalam satu jendela, pola yang dapat ditangkap lapisan konvolusi dan LSTM.
 
 Model final memakai empat fitur inti pada Tabel~\ref{tab:fitur} karena data mobil uji hanya dapat diambil melalui OBD-II. Tiga di antaranya, yaitu putaran mesin (AUC 0,93), kecepatan (0,70), dan kedalaman pedal gas (0,70), sudah mampu membedakan kelas pada dataset percobaan 2. AUC akselerasi longitudinal sebesar 0,78 dihitung dari data MotionSim, sehingga daya pisah akselerasi hasil selisih kecepatan masih perlu diukur ulang. Posisi gigi (AUC 0,80) tidak dijadikan fitur inti karena mobil uji tidak menyediakan PID A4 (Subbab~\ref{subsec:hasil-obd}).
 
@@ -241,7 +241,7 @@ Program mengirim perintah 0100, 0120, dan 0140, dan ECU membalas masing-masing d
   \end{tabular}
 \end{table}
 
-ECU menjawab 30 PID. Program juga membaca nilai setiap PID untuk memastikan ECU benar-benar mengembalikan data, tidak sekadar menandai bit dukungan. Daftar lengkapnya terlihat pada Gambar~\ref{fig:obd-parameter}, sedangkan sepuluh PID yang relevan bagi model dimuat di Tabel~\ref{tab:obd-parameter}. Dua puluh PID lainnya berisi data diagnostik, seperti suhu cairan pendingin (94~$^{\circ}$C), \textit{fuel trim}, dan status DTC (MIL mati, 0 DTC).
+ECU menjawab 30 PID. Program juga membaca nilai setiap PID untuk memastikan ECU mengembalikan data untuk PID yang bitnya menyala. Daftar lengkapnya terlihat pada Gambar~\ref{fig:obd-parameter}, sedangkan sepuluh PID yang relevan bagi model dimuat di Tabel~\ref{tab:obd-parameter}. Dua puluh PID lainnya berisi data diagnostik, seperti suhu cairan pendingin (94~$^{\circ}$C), \textit{fuel trim}, dan status DTC (MIL mati, 0 DTC).
 
 \begin{figure}[H]
   \centering
@@ -404,7 +404,7 @@ Penulis merekam satu sesi normal dan satu sesi ugal-ugalan, masing-masing 15 men
   \end{tabular}
 \end{table}
 
-Akurasi pada 490 jendela uji 93,3\% dengan AUC 0,989. Sebanyak 21 dari 245 jendela normal ditandai ugal-ugalan, dan 12 dari 245 jendela ugal-ugalan lolos sebagai normal. \textit{F1-score} kedua kelas 0,93, sehingga hasil ini memenuhi kriteria simulator pada Tabel~\ref{tab:kriteria}. Jika model dipanggil sebagai fungsi TensorFlow yang sudah dikompilasi, satu jendela diproses dalam 1,15~ms di CPU laptop, jauh di bawah batas 0,3~s.
+Akurasi pada 490 jendela uji 93,3\% dengan AUC 0,989. Sebanyak 21 dari 245 jendela normal ditandai ugal-ugalan, dan 12 dari 245 jendela ugal-ugalan lolos sebagai normal. \textit{F1-score} kedua kelas 0,93. Angka ini sudah di atas target simulator pada Tabel~\ref{tab:kriteria}, tetapi kriteria itu dinilai pada sesi uji yang tidak ikut dilatih, sedangkan data uji di sini masih berupa blok dari sesi yang sama. Jika model dipanggil sebagai fungsi TensorFlow yang sudah dikompilasi, satu jendela diproses dalam 1,15~ms di CPU laptop, jauh di bawah batas 0,3~s.
 
 Angka 93,3\% belum bisa dibaca sebagai kemampuan model yang sebenarnya. AUC validasi tertinggi (0,987) sudah tercapai pada \textit{epoch} ke-4, dan bobot dari \textit{epoch} itulah yang dipakai untuk pengujian. Pelatihan berhenti sendiri pada \textit{epoch} ke-24 karena AUC validasi tidak membaik lagi. Dalam rentang itu \textit{loss} latih turun dari 0,54 ke 0,25, sedangkan akurasi validasi naik-turun antara 0,84 dan 0,92 dari satu \textit{epoch} ke \textit{epoch} berikutnya. Data validasi dan data uji masing-masing hanya berisi 14 blok, sehingga beberapa blok yang mudah atau sulit sudah cukup untuk menggeser hasil beberapa persen.
 
@@ -438,9 +438,9 @@ Angka 93,3\% belum bisa dibaca sebagai kemampuan model yang sebenarnya. AUC vali
 
 Putaran mesin tetap menjadi pembeda terkuat dengan AUC 0,89, disusul kecepatan dengan 0,76. Kedua angka ini terutama datang dari tingkat nilainya. Median RPM sesi normal 2.120 dan sesi ugal-ugalan 3.449, sedangkan median kecepatannya 92 dan 114~km/jam. Sesi normal hampir tidak pernah berhenti, dan akselerasinya sebagian besar berada di antara $-1$ dan 1~m/s$^{2}$. Dengan data seperti ini, model dapat memisahkan kelas dari tinggi-rendahnya RPM dan kecepatan tanpa perlu mengenali gas mendadak atau pengereman keras. Di mobil uji, perbandingan giginya berbeda dan kecepatan di area tertutup lebih rendah, sehingga ketergantungan pada tingkat nilai ini dapat menurunkan akurasi.
 
-Akselerasi hasil selisih kecepatan menjadi fitur terlemah, dengan AUC 0,62 sebagai nilai mutlak per cuplikan dan 0,65 sebagai simpangan baku per jendela. Median akselerasi kedua kelas sama-sama 0~m/s$^{2}$ karena sebagian besar waktu dihabiskan pada kecepatan yang hampir tetap. Perbedaan antarkelas baru tampak saat mobil berakselerasi atau mengerem, dan pola sesaat seperti itulah yang diharapkan dapat ditangkap lapisan konvolusi dan LSTM.
+Akselerasi hasil selisih kecepatan menjadi fitur terlemah, dengan AUC 0,62 sebagai nilai mutlak per cuplikan dan 0,65 sebagai simpangan baku per jendela. Median akselerasi kedua kelas sama-sama 0~m/s$^{2}$ karena sebagian besar waktu dihabiskan pada kecepatan yang hampir tetap. Perbedaan antarkelas baru tampak saat mobil berakselerasi atau mengerem. Pola sesaat seperti ini yang diharapkan dapat ditangkap lapisan konvolusi dan LSTM.
 
-Model empat fitur ini sudah dapat dijalankan pada data mobil. Program OBD-II kini langsung memuat model tersebut, tidak lagi berjalan dalam mode rekam saja, dan sudah diuji dengan simulator ECU. Sebelum dipakai di mobil, nilai $P_{\max}$ pedal perlu diukur sekali melalui mode kalibrasi program agar Persamaan~\ref{eq:koreksi-pedal} dapat diterapkan.
+Model empat fitur ini dapat dijalankan pada data mobil. Program OBD-II memuat model tersebut dan sudah diuji dengan simulator ECU. Sebelum dipakai di mobil, nilai $P_{\max}$ pedal perlu diukur sekali melalui mode kalibrasi program agar Persamaan~\ref{eq:koreksi-pedal} dapat diterapkan.
 
 \subsection{Keterbatasan Hasil Pendahuluan}
 Hasil percobaan 2 dan 3 belum dapat dijadikan ukuran kemampuan generalisasi model. Ada tiga catatan.

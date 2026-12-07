@@ -70,7 +70,7 @@ Penelitian berjalan dalam beberapa tahap berurutan, dari pengkajian penelitian t
 \end{figure}
 
 \subsection{Pengkajian Penelitian Terdahulu}
-Penelitian dimulai dengan mengkaji penelitian terdahulu sebagai landasan dan penentu arah. Dari kajian ini penulis mengumpulkan parameter yang biasa dipakai untuk mengklasifikasi gaya berkendara, yaitu kecepatan, akselerasi dan deselerasi, akselerasi lateral, putaran mesin (RPM), posisi \textit{throttle}, dan kedalaman pedal rem. Muhamad Fadzil dkk. mengambil putaran mesin, kecepatan, posisi \textit{throttle}, dan beban mesin dari OBD-II. Rahayu memakai putaran mesin, kecepatan, beban mesin, dan suhu mesin. Akselerasi lateral membutuhkan sensor gerak, seperti pada penelitian Carmona dkk. serta Singh dan Sharma.
+Penelitian dimulai dengan mengkaji penelitian terdahulu. Dari kajian ini penulis mengumpulkan parameter yang biasa dipakai untuk mengklasifikasi gaya berkendara, yaitu kecepatan, akselerasi dan deselerasi, akselerasi lateral, putaran mesin (RPM), posisi \textit{throttle}, dan kedalaman pedal rem. Muhamad Fadzil dkk. mengambil putaran mesin, kecepatan, posisi \textit{throttle}, dan beban mesin dari OBD-II. Rahayu memakai putaran mesin, kecepatan, beban mesin, dan suhu mesin. Akselerasi lateral membutuhkan sensor gerak, seperti pada penelitian Carmona dkk. serta Singh dan Sharma.
 
 \subsection{Penentuan Parameter dalam Penelitian}
 Tahap ini menentukan parameter masukan model berdasarkan dua pertimbangan: relevansinya terhadap indikator perilaku ugal-ugalan di BAB II, dan ketersediaannya di simulator maupun di mobil uji. Model yang dilatih di simulator harus menerima fitur yang sama ketika diuji di mobil. Dengan pertimbangan itu, penulis memakai empat fitur inti pada Tabel~\ref{tab:fitur}.
@@ -97,7 +97,7 @@ Tahap ini menentukan parameter masukan model berdasarkan dua pertimbangan: relev
 
 Di simulator dan di mobil, akselerasi longitudinal dihitung dengan cara yang sama, yaitu dari selisih kecepatan, lalu diratakan dengan Persamaan~\ref{eq:moving-average}. Sebelum itu, kecepatan simulator dibulatkan ke km/jam bulat agar resolusinya sama dengan kecepatan dari OBD-II. Akselerasi dari MotionSim tidak dipakai, karena mobil uji tidak punya sensor yang setara. Dengan begitu, akselerasi pada data latih punya derau dan resolusi yang sama dengan akselerasi pada data mobil.
 
-Untuk mengetahui PID yang didukung mobil uji, penulis meminta PID 00, 20, dan 40 pada mode 01. Hasil lengkapnya dimuat di Subbab~\ref{subsec:hasil-obd}. Mobil uji mendukung PID 49 (posisi pedal akselerator D), dan PID inilah yang dipakai untuk fitur kedalaman pedal gas. PID 11 mengukur bukaan katup \textit{throttle} yang ikut diatur ECU, sedangkan PID 49 mengukur injakan pedal oleh pengemudi dan lebih setara dengan kedalaman pedal gas di simulator.
+Untuk mengetahui PID yang didukung mobil uji, penulis meminta PID 00, 20, dan 40 pada mode 01. Hasil lengkapnya dimuat di Subbab~\ref{subsec:hasil-obd}. Mobil uji mendukung PID 49 (posisi pedal akselerator D), dan penulis memakai PID ini untuk fitur kedalaman pedal gas. PID 11 mengukur bukaan katup \textit{throttle} yang ikut diatur ECU, sedangkan PID 49 mengukur injakan pedal oleh pengemudi dan lebih setara dengan kedalaman pedal gas di simulator.
 
 Ketika pedal dilepas, PID 49 pada mobil uji menunjukkan 15,69\%, padahal pedal gas di simulator bernilai 0\%. Program mengoreksi nilai PID 49 dengan
 \begin{equation}

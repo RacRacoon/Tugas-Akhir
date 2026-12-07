@@ -14,7 +14,7 @@ Chauhan dkk. mengusulkan sistem \textit{deep learning} yang mendeteksi pengemudi
 
 Heo dkk. membuat sistem tertanam yang mendeteksi pengemudi ugal-ugalan secara otonom dan \textit{real-time} dengan \textit{embedded GPU}, kamera, serta model \textit{deep learning} ringan. Lintasan gerak kendaraan disusun dari citra per \textit{frame}. Agar pelacakan tetap akurat pada video berlaju \textit{frame} rendah (5 \textit{fps}), mereka menambahkan kisi virtual (\textit{virtual grid}) pada jalan. Uji pada lintasan kendaraan nyata dan lintasan mobil kendali jarak jauh menghasilkan \textit{recall} 100\% dan presisi 67\%. Mereka menyoroti keterbatasan sumber daya komputasi di platform tertanam sebagai tantangan utama.
 
-Jia dkk. menggabungkan \textit{Long Short-Term Memory} dan \textit{Convolutional Neural Network} (LSTM-CNN) untuk mengenali perilaku mengemudi abnormal, misalnya akselerasi cepat, pengereman darurat, dan perpindahan jalur yang cepat. Menurut mereka, kebanyakan penelitian sebelumnya bertumpu pada metode \textit{clustering} dan \textit{shallow learning} yang sulit mengenali jenis perilaku abnormal secara akurat. Dataset mereka dibangun dari data mengemudi kendaraan nyata, dengan titik akselerasi dan deselerasi ekstrem dicari melalui analisis statistik. LSTM-CNN yang dilatih dengan dataset itu memberi hasil yang lebih baik. Penelitian ini mengambil jalan lain: datanya berasal dari simulator, dan lapisan konvolusi ditempatkan sebelum lapisan BiLSTM.
+Jia dkk. menggabungkan \textit{Long Short-Term Memory} dan \textit{Convolutional Neural Network} (LSTM-CNN) untuk mengenali perilaku mengemudi abnormal, misalnya akselerasi cepat, pengereman darurat, dan perpindahan jalur yang cepat. Menurut mereka, kebanyakan penelitian sebelumnya bertumpu pada metode \textit{clustering} dan \textit{shallow learning} yang sulit mengenali jenis perilaku abnormal secara akurat. Dataset mereka dibangun dari data mengemudi kendaraan nyata, dengan titik akselerasi dan deselerasi ekstrem dicari melalui analisis statistik. LSTM-CNN yang dilatih dengan dataset itu memberi hasil lebih baik daripada metode pembanding mereka. Penelitian ini mengambil jalan lain: datanya berasal dari simulator, dan lapisan konvolusi ditempatkan sebelum lapisan BiLSTM.
 
 Model LSTM dan CNN dari Cura dkk. mengklasifikasi perilaku pengemudi bus berdasarkan deselerasi, putaran mesin saat pedal diinjak, belokan, dan perpindahan jalur. Uji deselerasi, putaran mesin, dan belokan dijalankan di lintasan uji beton, sedangkan uji pindah jalur dilakukan di jalan tol beraspal. Masukan model hanya berupa aliran data CAN bus kendaraan yang diolah menjadi parameter karakteristik. Tingkat keberhasilan LSTM dan 1D-CNN setara, tetapi CNN lebih baik dalam mengenali perilaku agresif.
 
@@ -139,7 +139,7 @@ BeamNG.drive memiliki dua protokol UDP bawaan yang dapat diaktifkan dari menu \t
 \end{enumerate}
 OutGauge menjadi satu-satunya sumber fitur model karena isinya setara dengan data yang dapat dibaca melalui OBD-II. MotionSim hanya dipakai pada percobaan awal di BAB IV. Isinya, seperti akselerasi lateral dan laju yaw, tidak ada di OBD-II mobil uji, sehingga tidak direkam lagi.
 
-Program penerima membaca kedua aliran paket dan menggabungkannya menjadi satu baris data setiap kali jam berdetak pada frekuensi tetap $f_{s}$. Selang antarcuplikan dan jumlah cuplikan untuk rekaman berdurasi $T$ detik adalah
+Program penerima menyimpan paket OutGauge terbaru dan menulis satu baris data setiap kali jam berdetak pada frekuensi tetap $f_{s}$. Selang antarcuplikan dan jumlah cuplikan untuk rekaman berdurasi $T$ detik adalah
 \begin{equation}
   \Delta t = \frac{1}{f_{s}}, \qquad N = f_{s}\,T
   \label{eq:fs}
@@ -189,7 +189,7 @@ Dataset dibagi menjadi data latih, data validasi, dan data uji. Data latih dipak
 
 \textit{Stratified split} membagi dataset sambil menjaga perbandingan jumlah sampel antarkelas di ketiga bagian. Untuk data deret waktu, pembagian acak per jendela tidak boleh dilakukan. Jendela hasil \textit{sliding window} saling tumpang tindih, sehingga dua jendela bertetangga hampir sama isinya. Bila keduanya masuk ke bagian yang berbeda, model sebenarnya sudah melihat isi data uji ketika berlatih. Kebocoran data (\textit{data leakage}) semacam ini membuat hasil pengujian tampak lebih tinggi daripada kemampuan sebenarnya.
 
-Pencegahannya adalah membagi data dalam satuan blok. Setiap segmen dipotong menjadi blok yang berisi banyak cuplikan berurutan. Blok-blok inilah yang dibagikan ke data latih, validasi, dan uji secara terpisah per kelas, baru kemudian jendela dibuat di dalam tiap blok. Dengan begitu, tidak ada jendela yang berbagi cuplikan dengan jendela di bagian lain. Pengujian paling ketat memakai sesi mengemudi utuh yang tidak ikut dalam pelatihan, karena blok-blok dari sesi yang sama masih berbagi kondisi serupa, misalnya rute, kendaraan, dan suasana hati pengemudi.
+Pencegahannya adalah membagi data dalam satuan blok. Setiap segmen dipotong menjadi blok yang berisi banyak cuplikan berurutan. Blok-blok itu lalu dibagikan ke data latih, validasi, dan uji secara terpisah per kelas, baru kemudian jendela dibuat di dalam tiap blok. Dengan begitu, tidak ada jendela yang berbagi cuplikan dengan jendela di bagian lain. Pengujian paling ketat memakai sesi mengemudi utuh yang tidak ikut dalam pelatihan, karena blok-blok dari sesi yang sama masih berbagi kondisi serupa, misalnya rute, kendaraan, dan suasana hati pengemudi.
 
 \subsection{Deep Learning dan Convolutional Neural Network}
 \subsubsection{Jaringan Saraf Tiruan}
@@ -225,7 +225,7 @@ dengan $x_{t}$ adalah nilai fitur pada langkah ke-$t$, $w_{1}$ sampai $w_{3}$ ad
 
 Persamaan~\ref{eq:konv1d} hanya melibatkan cuplikan saat ini dan dua cuplikan sebelumnya, bentuk yang dikenal sebagai konvolusi kausal (\textit{causal convolution}). Supaya langkah pertama tetap memiliki keluaran, dua nilai nol disisipkan di awal deret (\textit{padding}), dan panjang keluaran menjadi sama dengan panjang masukan. Sifat kausal cocok untuk pemrosesan \textit{real-time} karena model tidak memakai informasi dari masa depan.
 
-Pada data telemetri, satu filter dapat mempelajari pola seperti akselerasi yang naik cepat bersamaan dengan RPM, atau kecepatan yang turun tajam setelah pedal gas dilepas. Pola semacam ini mencerminkan akselerasi agresif dan pengereman mendadak. Itulah alasan 1D-CNN dipilih untuk mengekstrak pola lokal dari jendela telemetri.
+Pada data telemetri, satu filter dapat mempelajari pola seperti akselerasi yang naik cepat bersamaan dengan RPM, atau kecepatan yang turun tajam setelah pedal gas dilepas. Akselerasi agresif dan pengereman mendadak muncul dalam bentuk seperti ini, dan penulis memakai 1D-CNN untuk menangkapnya dari jendela telemetri.
 
 \subsubsection{Recurrent Neural Network dan Long Short-Term Memory}
 Jangkauan konvolusi hanya sepanjang ukuran filternya. Perilaku mengemudi juga memiliki ketergantungan yang lebih panjang, misalnya rangkaian akselerasi keras, pengereman, lalu belokan tajam dalam beberapa detik. \textit{Recurrent Neural Network} (RNN) memproses deret langkah demi langkah sambil membawa keadaan tersembunyi $\mathbf{h}_{t}$ dari langkah sebelumnya, sehingga urutan kejadian dapat dirangkum. Masalahnya, RNN biasa kesulitan mempelajari ketergantungan jangka panjang karena gradiennya mengecil ketika dirambatkan balik melewati banyak langkah waktu.
@@ -236,7 +236,7 @@ Hochreiter dan Schmidhuber mengusulkan \textit{Long Short-Term Memory} (LSTM) un
   \mathbf{h}_{t} = \mathbf{o}_{t} \odot \tanh(\mathbf{c}_{t})
   \label{eq:lstm}
 \end{equation}
-dengan $\odot$ adalah perkalian elemen demi elemen. Persamaan pertama menyatakan bahwa memori baru adalah sebagian memori lama ditambah sebagian informasi baru. Pembaruan lewat penjumlahan inilah yang memungkinkan gradien mengalir melalui banyak langkah waktu tanpa cepat menghilang. Satu lapisan LSTM dengan $u$ unit dan $d$ masukan memiliki parameter sebanyak
+dengan $\odot$ adalah perkalian elemen demi elemen. Persamaan pertama menyatakan bahwa memori baru adalah sebagian memori lama ditambah sebagian informasi baru. Karena memori diperbarui lewat penjumlahan, gradien dapat mengalir melalui banyak langkah waktu tanpa cepat menghilang. Satu lapisan LSTM dengan $u$ unit dan $d$ masukan memiliki parameter sebanyak
 \begin{equation}
   N_{\mathrm{LSTM}} = 4\,\big(u\,(d + u) + u\big)
   \label{eq:param-lstm}
@@ -246,7 +246,7 @@ Angka 4 muncul karena tiga gerbang dan satu calon memori $\tilde{\mathbf{c}}_{t}
 \textit{Bidirectional} LSTM (BiLSTM) dari Schuster dan Paliwal menjalankan dua LSTM pada deret yang sama, satu maju dari awal ke akhir dan satu mundur dari akhir ke awal, lalu menggabungkan keadaan tersembunyi keduanya. Representasi tiap langkah dalam jendela pun memuat konteks sebelum dan sesudahnya. Untuk klasifikasi per jendela, cara ini sah karena seluruh isi jendela sudah tersedia ketika prediksi dibuat.
 
 \subsubsection{Arsitektur Hibrida CNN-LSTM}
-Arsitektur hibrida CNN-LSTM memadukan keunggulan kedua jenis lapisan. Lapisan konvolusi mengekstrak pola lokal pendek dan memperpendek deret melalui \textit{pooling}, lalu LSTM merangkum urutan pola lokal itu menjadi satu vektor yang mewakili seluruh jendela. Dalam penelitian ini, CNN bertugas mengenali kejadian sesaat seperti lonjakan pedal atau akselerasi, sedangkan BiLSTM dan LSTM mengenali urutan kejadian tersebut dalam jendela tiga detik. Jia dkk. memakai gabungan LSTM dan CNN untuk mengenali perilaku mengemudi abnormal dari data kendaraan nyata, dan Cura dkk. menunjukkan bahwa 1D-CNN mampu mengenali perilaku agresif dari data CAN bus.
+Arsitektur hibrida CNN-LSTM menyusun kedua jenis lapisan secara berurutan. Lapisan konvolusi mengekstrak pola lokal pendek dan memperpendek deret melalui \textit{pooling}, lalu LSTM merangkum urutan pola lokal itu menjadi satu vektor yang mewakili seluruh jendela. Dalam penelitian ini, CNN bertugas mengenali kejadian sesaat seperti lonjakan pedal atau akselerasi, sedangkan BiLSTM dan LSTM mengenali urutan kejadian tersebut dalam jendela tiga detik. Jia dkk. memakai gabungan LSTM dan CNN untuk mengenali perilaku mengemudi abnormal dari data kendaraan nyata, dan Cura dkk. menunjukkan bahwa 1D-CNN mampu mengenali perilaku agresif dari data CAN bus.
 
 \subsubsection{Normalisasi Lapisan}
 \textit{Batch normalization} dari Ioffe dan Szegedy menormalkan keluaran sebuah lapisan memakai rata-rata dan varians dalam satu \textit{mini-batch}, kemudian menskalakannya kembali dengan dua parameter yang dipelajari. Sebaran nilai yang masuk ke lapisan berikutnya menjadi stabil, pelatihan berjalan lebih cepat, dan risiko divergen berkurang. \textit{Layer normalization} dari Ba dkk. melakukan normalisasi serupa, tetapi rata-rata dan variansnya dihitung dari seluruh unit pada satu sampel. Teknik ini tidak bergantung pada ukuran \textit{batch}, sehingga cocok untuk lapisan rekuren.
@@ -272,7 +272,7 @@ He dkk. mengusulkan \textit{Parametric ReLU} (PReLU), yang tetap memberi kemirin
   \end{cases}
   \label{eq:prelu}
 \end{equation}
-Dengan $a = 0{,}25$, misalnya, masukan $-4$ menghasilkan keluaran $-1$. Koefisien $a$ diperbarui bersama bobot jaringan melalui \textit{backpropagation}, dan nilainya hanya dipengaruhi oleh masukan negatif. Model dapat memakai satu nilai $a$ untuk seluruh lapisan atau satu nilai $a$ per kanal. Keluaran untuk masukan negatif tidak lagi selalu nol, sehingga neuron tetap mendapat sinyal pembelajaran walaupun masukannya negatif. Penulis memakai PReLU agar perlakuan model terhadap nilai negatif menyesuaikan karakter data telemetri, dan agar filter tidak mati seperti pada ReLU.
+Dengan $a = 0{,}25$, misalnya, masukan $-4$ menghasilkan keluaran $-1$. Koefisien $a$ diperbarui bersama bobot jaringan melalui \textit{backpropagation}, dan nilainya hanya dipengaruhi oleh masukan negatif. Model dapat memakai satu nilai $a$ untuk seluruh lapisan atau satu nilai $a$ per kanal. Keluaran untuk masukan negatif tidak lagi selalu nol, sehingga neuron tetap mendapat sinyal pembelajaran walaupun masukannya negatif. Penulis memakai PReLU agar filter tidak mati seperti pada ReLU, dan agar besar kemiringan sisi negatif ditentukan oleh data latih.
 
 PReLU dipasang pada lapisan konvolusi dan lapisan \textit{fully connected} tersembunyi. Gerbang di dalam LSTM tetap memakai sigmoid dan $\tanh$ sesuai Persamaan~\ref{eq:lstm}. Tambahan PReLU hanya satu parameter per kanal, kecil sekali dibandingkan jumlah seluruh bobot model.
 
