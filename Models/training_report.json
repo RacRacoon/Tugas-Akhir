@@ -86,7 +86,7 @@
     }
   },
   "test_auc": 0.9886047480216577,
-  "latency_ms_per_window": 1.148,
+  "latency_ms_per_window": 1.146,
   "single_feature_auc": [
     {
       "feature": "rpm",

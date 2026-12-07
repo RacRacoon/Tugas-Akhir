@@ -1,0 +1,32 @@
+{
+  // Build proposal tanpa latexmk/Perl: pdflatex -> bibtex -> pdflatex x2 (MiKTeX).
+  // Hasil ke Proposal_TA_Rakan/build/, sama dengan .latexmkrc.
+  "latex-workshop.latex.outDir": "%DIR%/build",
+  "latex-workshop.latex.recipe.default": "first",
+  "latex-workshop.latex.recipes": [
+    {
+      "name": "pdflatex ➞ bibtex ➞ pdflatex × 2 (MiKTeX)",
+      "tools": ["pdflatex-miktex", "bibtex-miktex", "pdflatex-miktex", "pdflatex-miktex"]
+    }
+  ],
+  "latex-workshop.latex.tools": [
+    {
+      "name": "pdflatex-miktex",
+      "command": "C:/Users/User/AppData/Local/Programs/MiKTeX/miktex/bin/x64/pdflatex.exe",
+      "args": [
+        "-synctex=1",
+        "-interaction=nonstopmode",
+        "-file-line-error",
+        "-output-directory=%OUTDIR%",
+        "%DOC%"
+      ]
+    },
+    {
+      "name": "bibtex-miktex",
+      "command": "C:/Users/User/AppData/Local/Programs/MiKTeX/miktex/bin/x64/bibtex.exe",
+      "args": ["build/%DOCFILE%"],
+      // bibtex dijalankan dari folder main.tex; cari main-blx.bib di build/ dan pustaka/ dari sini
+      "env": { "BIBINPUTS": "build;.;" }
+    }
+  ]
+}

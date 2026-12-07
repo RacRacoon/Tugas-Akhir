@@ -29,13 +29,13 @@ Sejauh ini penulis sudah melatih empat model di simulator. Model pertama adalah 
     \hline
     Pembacaan MotionSim & Struktur paket belum sesuai; kolom laju yaw berisi posisi vertikal kendaraan & Sesuai dokumentasi dan telah diverifikasi & Tidak dipakai \\
     \hline
-    Filter kelas normal & RPM $\le$ 4000, pedal gas $\le$ 70\%, kecepatan $\le$ 120 km/jam & Tidak ada; hanya kecepatan $\ge$ 15 km/jam untuk kedua kelas & Sama dengan percobaan 2 \\
+    Filter kelas normal & RPM $\le$ 4000, pedal gas $\le$ 70\%, kecepatan $\le$ 120 km/jam & Tidak ada; hanya kecepatan $\ge$ 15 km/jam untuk kedua kelas & Tidak ada; hanya kecepatan $\ge$ 8 km/jam untuk kedua kelas \\
     \hline
-    Data & Sekitar 5.000 baris per kelas & 4.536 baris normal, 4.670 baris ugal-ugalan; satu sesi per kelas & Rekaman model dasar: 4.584 baris normal, 4.884 baris ugal-ugalan; satu sesi per kelas, sekitar 9~Hz \\
+    Data & Sekitar 5.000 baris per kelas & 4.536 baris normal, 4.670 baris ugal-ugalan; satu sesi per kelas & Rekaman baru: 8.937 baris normal, 8.971 baris ugal-ugalan; satu sesi 15 menit per kelas, 10~Hz \\
     \hline
     Pengemudi & 1 (penulis) & 1 (penulis) & 1 (penulis) \\
     \hline
-    Data uji & 249 jendela & 213 jendela & 248 jendela \\
+    Data uji & 249 jendela & 213 jendela & 490 jendela \\
     \hline
   \end{tabular}
 \end{table}
@@ -70,7 +70,7 @@ Model dasar dilatih dari rekaman OutGauge saja, berisi 4.523 baris normal dan 4.
 
 Akurasi model dasar pada 188 jendela uji hanya 48\%. Model yang selalu menebak ugal-ugalan pun sudah mendapat 52\% pada data uji yang sama. Dari 90 jendela normal, 61 ditandai ugal-ugalan, dan 36 dari 98 jendela ugal-ugalan lolos sebagai normal.
 
-Kurva pelatihan memperlihatkan model hampir tidak belajar. Selama 19 \textit{epoch}, akurasi latih naik dari 0,48 ke 0,65, sedangkan akurasi validasi naik-turun antara 0,43 dan 0,55. \textit{Loss} validasi tertahan di 0,69 sampai 0,73. Nilai 0,69 kira-kira sama dengan $\ln 2$, yaitu \textit{loss binary cross-entropy} model yang selalu mengeluarkan peluang 0,5, jadi pada data validasi model ini belum lebih baik dari menebak.
+Kurva pelatihan memperlihatkan model hampir tidak belajar. Selama 19 \textit{epoch}, akurasi latih naik dari 0,48 ke 0,65, sedangkan akurasi validasi naik-turun antara 0,43 dan 0,55. \textit{Loss} validasi tertahan di 0,69 sampai 0,73. Nilai 0,69 kira-kira sama dengan $\ln 2$, yaitu \textit{loss binary cross-entropy} model yang selalu mengeluarkan peluang 0,5, jadi pada data validasi model ini belum lebih baik dari menebak. Penyebabnya ada pada penyusunan dataset: baris-barisnya sudah teracak sebelum dipotong menjadi jendela (hanya separuh pasangan baris yang berurutan maju dalam waktu), sehingga jendela 30 cuplikannya tidak berisi pola gerak yang sebenarnya.
 
 Dibandingkan model dasar, Percobaan 1 membuang \textit{jerk}, mengambil akselerasi longitudinal dan lateral serta laju yaw dari MotionSim, memperkecil ukuran lapisan sesuai Tabel~\ref{tab:arsitektur}, dan mengganti LeakyReLU dengan PReLU.
 
@@ -361,9 +361,9 @@ Hasil pemindaian ini masih memiliki empat batasan.
 
 \subsection{Percobaan 3: Empat Fitur OBD-II}
 \label{subsec:percobaan-3}
-Setelah pemindaian memastikan fitur yang tersedia di mobil uji, model dilatih ulang hanya dengan empat fitur inti: kecepatan yang dibulatkan ke km/jam bulat, putaran mesin, kedalaman pedal gas, dan akselerasi longitudinal dari selisih kecepatan. Gigi, pedal rem, akselerasi lateral, laju yaw, dan fitur kemudi tidak dipakai lagi. Rekaman MotionSim percobaan 2 tidak diperlukan, sehingga penulis memakai ulang rekaman OutGauge model dasar yang sudah memuat kecepatan, RPM, dan kedalaman pedal gas. Kolom akselerasi bawaan rekaman itu dibuang. Akselerasi dihitung ulang dari kecepatan bulat dengan Persamaan~\ref{eq:moving-average} ($m = 3$) lalu dipotong pada $\pm 15$~m/s$^{2}$, dengan kode yang sama seperti pada program OBD-II. Hasil hitungan di simulator dan di mobil dicek sama untuk deret kecepatan yang sama.
+Setelah pemindaian memastikan fitur yang tersedia di mobil uji, model dilatih ulang hanya dengan empat fitur inti: kecepatan yang dibulatkan ke km/jam bulat, putaran mesin, kedalaman pedal gas, dan akselerasi longitudinal dari selisih kecepatan. Gigi, pedal rem, akselerasi lateral, laju yaw, dan fitur kemudi tidak dipakai lagi. Data percobaan ini direkam ulang dengan program perekam yang dijelaskan di BAB III. Program itu menulis satu baris setiap detak 10~Hz dan hanya menyimpan kecepatan bulat, RPM, dan kedalaman pedal gas. Akselerasi tidak ikut direkam. Nilainya dihitung saat dataset disusun, dari kecepatan bulat dengan Persamaan~\ref{eq:moving-average} ($m = 3$), lalu dipotong pada $\pm 15$~m/s$^{2}$ dengan kode yang sama seperti pada program OBD-II. Untuk deret kecepatan yang sama, hitungan di simulator dan di mobil sudah dicek menghasilkan nilai yang sama.
 
-Setelah penyaringan kecepatan di bawah 15 km/jam (batas lama; rekaman berikutnya memakai 8~km/jam seperti di BAB III), tersisa 4.584 baris normal dan 4.884 baris ugal-ugalan, masing-masing satu sesi. Rekaman lama ini dicatat setiap paket tiba, sehingga selang median antarbaris 0,110~s (sekitar 9,1~Hz), sedikit lebih lambat dari 10~Hz. Model memakai susunan lapisan pada Tabel~\ref{tab:arsitektur} dengan masukan $30 \times 4$ dan 22.865 parameter, \textit{hyperparameter} awal pada Tabel~\ref{tab:hyperparameter}, serta pembagian per blok 20~s. Hasilnya adalah 1.136 jendela latih, 248 jendela validasi, dan 248 jendela uji. Hasil pelatihan ditunjukkan pada Gambar~\ref{fig:hasil-4-fitur}, Tabel~\ref{tab:cm-3}, dan Tabel~\ref{tab:metrik-3}.
+Penulis merekam satu sesi normal dan satu sesi ugal-ugalan, masing-masing 15 menit. Selang median antarbaris pada kedua rekaman 0,100~s (10,0~Hz), dan tidak ada jeda yang lebih dari 1~s. Setelah baris di bawah 8~km/jam dibuang, tersisa 8.937 baris normal dan 8.971 baris ugal-ugalan. Model memakai susunan lapisan pada Tabel~\ref{tab:arsitektur} dengan masukan $30 \times 4$ dan 22.865 parameter, serta \textit{hyperparameter} awal pada Tabel~\ref{tab:hyperparameter}. Karena tiap kelas baru punya satu sesi, data dibagi per blok 20~s menjadi 2.100 jendela latih, 490 jendela validasi, dan 490 jendela uji, dengan jumlah yang sama untuk kedua kelas. Hasil pelatihan ditunjukkan pada Gambar~\ref{fig:hasil-4-fitur}, Tabel~\ref{tab:cm-3}, dan Tabel~\ref{tab:metrik-3}.
 
 \begin{figure}[H]
   \centering
@@ -380,9 +380,9 @@ Setelah penyaringan kecepatan di bawah 15 km/jam (batas lama; rekaman berikutnya
     \hline
      & \textbf{Prediksi ugal-ugalan} & \textbf{Prediksi normal} \\
     \hline
-    \textbf{Aktual ugal-ugalan} & 136 & 4 \\
+    \textbf{Aktual ugal-ugalan} & 233 & 12 \\
     \hline
-    \textbf{Aktual normal} & 0 & 108 \\
+    \textbf{Aktual normal} & 21 & 224 \\
     \hline
   \end{tabular}
 \end{table}
@@ -395,18 +395,18 @@ Setelah penyaringan kecepatan di bawah 15 km/jam (batas lama; rekaman berikutnya
     \hline
     \textbf{Kelas} & \textbf{Presisi} & \textbf{\textit{Recall}} & \textbf{\textit{F1-score}} & \textbf{Jumlah jendela} \\
     \hline
-    Ugal-ugalan & 1,00 & 0,97 & 0,99 & 140 \\
+    Ugal-ugalan & 0,92 & 0,95 & 0,93 & 245 \\
     \hline
-    Normal & 0,96 & 1,00 & 0,98 & 108 \\
+    Normal & 0,95 & 0,91 & 0,93 & 245 \\
     \hline
-    \multicolumn{5}{|l|}{Akurasi: 0,98 \quad AUC: 0,995} \\
+    \multicolumn{5}{|l|}{Akurasi: 0,93 \quad AUC: 0,989} \\
     \hline
   \end{tabular}
 \end{table}
 
-Dengan empat fitur, akurasi pada 248 jendela uji mencapai 98,4\% dan AUC 0,995. Tidak ada alarm palsu, sedangkan 4 dari 140 jendela ugal-ugalan lolos sebagai normal. Jika dipanggil sebagai fungsi TensorFlow yang sudah dikompilasi, satu jendela diproses dalam 8,7~ms di CPU laptop, jauh di bawah batas 0,3~s. Rekaman mentahnya sama dengan model dasar yang hanya mencapai 48\%. Bedanya, baris pada dataset model dasar sudah teracak sebelum dipotong menjadi jendela (hanya separuh pasangan baris yang berurutan maju dalam waktu), sehingga jendela 30 cuplikannya tidak berisi pola gerak yang sebenarnya. Percobaan 3 memakai segmentasi dan pembagian per blok, jadi setiap jendela berisi tiga detik yang benar-benar berurutan.
+Akurasi pada 490 jendela uji 93,3\% dengan AUC 0,989. Sebanyak 21 dari 245 jendela normal ditandai ugal-ugalan, dan 12 dari 245 jendela ugal-ugalan lolos sebagai normal. \textit{F1-score} kedua kelas 0,93, sehingga hasil ini memenuhi kriteria simulator pada Tabel~\ref{tab:kriteria}. Jika model dipanggil sebagai fungsi TensorFlow yang sudah dikompilasi, satu jendela diproses dalam 1,15~ms di CPU laptop, jauh di bawah batas 0,3~s.
 
-Angka 98,4\% belum bisa dibaca sebagai kemampuan model yang sebenarnya. Kurva pelatihan memperlihatkan AUC validasi tertinggi (0,93) sudah tercapai pada \textit{epoch} ke-3. Setelah itu, \textit{loss} validasi naik dari 0,43 ke 0,84, sementara \textit{loss} latih terus turun, tanda \textit{overfitting}. Bobot yang dipakai untuk pengujian berasal dari \textit{epoch} ke-3. Akurasi validasi pun hanya 83--88\%, lebih rendah daripada akurasi uji. Data validasi dan data uji masing-masing hanya berisi tujuh blok, sehingga beberapa blok yang mudah atau sulit sudah cukup untuk menggeser hasil beberapa persen.
+Angka 93,3\% belum bisa dibaca sebagai kemampuan model yang sebenarnya. AUC validasi tertinggi (0,987) sudah tercapai pada \textit{epoch} ke-4, dan bobot dari \textit{epoch} itulah yang dipakai untuk pengujian. Pelatihan berhenti sendiri pada \textit{epoch} ke-24 karena AUC validasi tidak membaik lagi. Dalam rentang itu \textit{loss} latih turun dari 0,54 ke 0,25, sedangkan akurasi validasi naik-turun antara 0,84 dan 0,92 dari satu \textit{epoch} ke \textit{epoch} berikutnya. Data validasi dan data uji masing-masing hanya berisi 14 blok, sehingga beberapa blok yang mudah atau sulit sudah cukup untuk menggeser hasil beberapa persen.
 
 \begin{table}[H]
   \centering
@@ -417,35 +417,37 @@ Angka 98,4\% belum bisa dibaca sebagai kemampuan model yang sebenarnya. Kurva pe
     \hline
     \textbf{Fitur} & \textbf{Bentuk} & \textbf{AUC} \\
     \hline
-    Putaran mesin & nilai per cuplikan & 0,88 \\
+    Putaran mesin & nilai per cuplikan & 0,89 \\
     \hline
-    Putaran mesin & simpangan baku per jendela & 0,84 \\
+    Kecepatan & nilai per cuplikan & 0,76 \\
     \hline
-    Kecepatan & nilai per cuplikan & 0,81 \\
+    Putaran mesin & simpangan baku per jendela & 0,72 \\
     \hline
-    Kecepatan & simpangan baku per jendela & 0,81 \\
+    Kedalaman pedal gas & nilai per cuplikan & 0,72 \\
     \hline
-    Akselerasi longitudinal & simpangan baku per jendela & 0,78 \\
+    Kecepatan & simpangan baku per jendela & 0,71 \\
     \hline
-    Kedalaman pedal gas & nilai per cuplikan & 0,76 \\
+    Kedalaman pedal gas & simpangan baku per jendela & 0,70 \\
     \hline
-    Akselerasi longitudinal & nilai mutlak per cuplikan & 0,71 \\
+    Akselerasi longitudinal & simpangan baku per jendela & 0,65 \\
     \hline
-    Kedalaman pedal gas & simpangan baku per jendela & 0,63 \\
+    Akselerasi longitudinal & nilai mutlak per cuplikan & 0,62 \\
     \hline
   \end{tabular}
 \end{table}
 
-Tabel~\ref{tab:auc-fitur-3} menjawab pertanyaan yang tersisa dari percobaan 2, yaitu daya pisah akselerasi hasil selisih kecepatan. Sebagai nilai mutlak per cuplikan, AUC-nya 0,71, lebih rendah dari akselerasi MotionSim (0,78), karena pembulatan ke km/jam bulat menambah derau. Simpangan bakunya dalam satu jendela kembali ke 0,78. Artinya, akselerasi hasil selisih kecepatan tetap berguna, terutama lewat naik-turunnya dalam satu jendela, dan bentuk inilah yang dapat ditangkap lapisan konvolusi dan LSTM. Putaran mesin tetap menjadi pembeda terkuat. AUC kecepatan (0,81) lebih tinggi daripada di percobaan 2 (0,70), tetapi sebagian besar karena sesi normal tidak pernah melewati 95~km/jam sedangkan sesi ugal-ugalan mencapai 149~km/jam. Perbedaan ini bisa berasal dari rute, tidak hanya dari gaya mengemudi.
+Putaran mesin tetap menjadi pembeda terkuat dengan AUC 0,89, disusul kecepatan dengan 0,76. Kedua angka ini terutama datang dari tingkat nilainya. Median RPM sesi normal 2.120 dan sesi ugal-ugalan 3.449, sedangkan median kecepatannya 92 dan 114~km/jam. Sesi normal hampir tidak pernah berhenti, dan akselerasinya sebagian besar berada di antara $-1$ dan 1~m/s$^{2}$. Dengan data seperti ini, model dapat memisahkan kelas dari tinggi-rendahnya RPM dan kecepatan tanpa perlu mengenali gas mendadak atau pengereman keras. Di mobil uji, perbandingan giginya berbeda dan kecepatan di area tertutup lebih rendah, sehingga ketergantungan pada tingkat nilai ini dapat menurunkan akurasi.
+
+Akselerasi hasil selisih kecepatan menjadi fitur terlemah, dengan AUC 0,62 sebagai nilai mutlak per cuplikan dan 0,65 sebagai simpangan baku per jendela. Median akselerasi kedua kelas sama-sama 0~m/s$^{2}$ karena sebagian besar waktu dihabiskan pada kecepatan yang hampir tetap. Perbedaan antarkelas baru tampak saat mobil berakselerasi atau mengerem, dan pola sesaat seperti itulah yang diharapkan dapat ditangkap lapisan konvolusi dan LSTM.
 
 Model empat fitur ini sudah dapat dijalankan pada data mobil. Program OBD-II kini langsung memuat model tersebut, tidak lagi berjalan dalam mode rekam saja, dan sudah diuji dengan simulator ECU. Sebelum dipakai di mobil, nilai $P_{\max}$ pedal perlu diukur sekali melalui mode kalibrasi program agar Persamaan~\ref{eq:koreksi-pedal} dapat diterapkan.
 
 \subsection{Keterbatasan Hasil Pendahuluan}
-Hasil percobaan 2 dan 3 belum dapat dijadikan ukuran kemampuan generalisasi model. Ada tiga penyebabnya.
+Hasil percobaan 2 dan 3 belum dapat dijadikan ukuran kemampuan generalisasi model. Ada tiga catatan.
 \begin{enumerate}
-  \item Setiap kelas baru memiliki satu sesi rekaman, masing-masing sekitar 7,5 menit. Data latih, validasi, dan uji diambil dari blok-blok sesi yang sama, sehingga kondisinya mirip. Akurasi dan AUC validasi sudah mencapai 1,00 sejak sekitar \textit{epoch} ke-6, tanda bahwa data validasi terlalu mudah untuk memilih model terbaik. Pada percobaan 3, AUC validasi justru turun setelah \textit{epoch} ke-3 sementara \textit{loss} latih terus turun.
-  \item Dominasi putaran mesin dan posisi gigi perlu dipastikan memang berasal dari perilaku pengemudi, dan tidak timbul dari perbedaan mode transmisi atau kendaraan antarsesi. Hal yang sama berlaku untuk kecepatan pada percobaan 3, karena rentang kecepatan sesi normal dan sesi ugal-ugalan sangat berbeda.
-  \item Data ugal-ugalan mengandung satu lonjakan akselerasi longitudinal sebesar $-18{,}9$~m/s$^{2}$ yang kemungkinan besar berasal dari tabrakan. Nilai itu sudah terpotong oleh batas $\pm 15$~m/s$^{2}$, tetapi kejadian tabrakan semestinya tidak masuk ke dataset.
+  \item Setiap kelas baru memiliki satu sesi rekaman dari satu pengemudi, sekitar 7,5 menit pada percobaan 2 dan 15 menit pada percobaan 3. Data latih, validasi, dan uji diambil dari blok-blok sesi yang sama, sehingga kondisinya mirip. Pada percobaan 2, akurasi dan AUC validasi sudah mencapai 1,00 sejak sekitar \textit{epoch} ke-6, tanda bahwa data validasi terlalu mudah untuk memilih model terbaik. Pada percobaan 3, AUC validasi tertinggi tercapai pada \textit{epoch} ke-4 lalu naik-turun, karena data validasi hanya berisi 14 blok.
+  \item Dominasi putaran mesin dan posisi gigi perlu dipastikan memang berasal dari perilaku pengemudi, dan tidak timbul dari perbedaan mode transmisi atau kendaraan antarsesi. Pada percobaan 3, rentang RPM dan kecepatan sesi normal dan sesi ugal-ugalan juga berbeda jauh, sehingga sebagian perbedaan itu bisa berasal dari jalan yang dilalui.
+  \item Rem darurat pada sesi ugal-ugalan, misalnya dari 136 ke 90~km/jam dalam sekitar satu detik, membuat 23 baris akselerasi menempel di batas $-15$~m/s$^{2}$. Perlambatan di luar batas itu hilang dari data, tetapi batas yang sama juga berlaku di mobil. Program perekam memeriksa tabrakan dengan aturan tersendiri, yaitu kecepatan yang turun minimal 35~km/jam dalam 0,3~s, dan tidak menemukan tabrakan pada kedua rekaman.
 \end{enumerate}
 
-Berikutnya, penulis akan merekam tiga sampai lima sesi per kelas dari penulis sendiri dan dua sampai tiga pengemudi lain, dengan rute yang berbeda tetapi kendaraan dan mode transmisi yang sama. Satu sesi utuh per kelas kemudian disisihkan sebagai data uji. Pemindaian pada Subbab~\ref{subsec:hasil-obd} sudah memastikan bahwa mobil uji menyediakan keempat fitur inti pada laju sekitar 10~Hz. Setelah itu, model empat fitur pada percobaan 3 dilatih ulang dengan data baru tersebut pada 10~Hz memakai beberapa \textit{seed}, laju aliran data diukur ulang sambil berkendara, model diuji secara \textit{real-time} di BeamNG, dan terakhir diuji pada mobil di area tertutup.
+Berikutnya, penulis akan menambah rekaman hingga tiga sampai lima sesi per kelas dari penulis sendiri dan dua sampai tiga pengemudi lain, dengan rute yang berbeda tetapi kendaraan dan mode transmisi yang sama. Sesi ugal-ugalan juga akan direkam pada kecepatan sedang dan sesi normal pada kecepatan tinggi, agar rentang kecepatan dan RPM kedua kelas tumpang tindih dan model harus membedakan kelas dari cara mengemudi. Satu sesi utuh per kelas kemudian disisihkan sebagai data uji. Pemindaian pada Subbab~\ref{subsec:hasil-obd} sudah memastikan bahwa mobil uji menyediakan keempat fitur inti pada laju sekitar 10~Hz. Setelah itu, model empat fitur pada percobaan 3 dilatih ulang dengan data baru tersebut memakai beberapa \textit{seed}, laju aliran data diukur ulang sambil berkendara, model diuji secara \textit{real-time} di BeamNG, dan terakhir diuji pada mobil di area tertutup.
