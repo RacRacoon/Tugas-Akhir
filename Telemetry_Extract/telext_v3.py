@@ -54,6 +54,13 @@ ACCEL_CLIP    = 15.0       # m/s^2
 GAP_S         = 1.0        # jeda > ini = segmen baru (sama dengan Dataset.GAP_S)
 MIN_SPEED_KMH = 8.0        # default bila features.json lama tidak memuatnya
 
+# Deteksi tabrakan (hanya peringatan di akhir rekaman, tidak mengubah data).
+# Rem darurat BeamNG terukur sampai ~-18 m/s^2 (turun <=23 km/jam dalam 0,3 s,
+# termasuk lonjakan roda terkunci), jadi batas clip akselerasi TIDAK bisa
+# dipakai. Benturan = kecepatan anjlok jauh lebih cepat dari rem mana pun.
+CRASH_DROP_KMH = 35.0      # turun >= ini ...
+CRASH_TICKS    = 3         # ... dalam <= 3 tick (0,3 s) = ~-32 m/s^2 (> 3 g)
+
 FIELDS = ['timestamp', 'car', 'speed_kmh', 'rpm', 'pedal_gas']
 
 
@@ -152,6 +159,13 @@ def record(csv_file: str, duration: float = 0.0):
     next_tick = t_start + interval
     saved = skipped = 0
 
+    # Ringkasan pengereman + cek tabrakan (lihat CRASH_DROP_KMH)
+    accel_est   = AccelEstimator()
+    max_decel   = 0.0
+    crash_marks = []        # (detik sejak mulai, kecepatan sebelum anjlok)
+    in_crash    = False
+    speed_hist  = deque(maxlen=CRASH_TICKS + 1)
+
     print(f'Sesi baru: {csv_file}')
     print(f'{RATE_HZ:.0f} Hz, kolom {FIELDS}. Ctrl+C untuk berhenti.\n')
 
@@ -184,6 +198,17 @@ def record(csv_file: str, duration: float = 0.0):
                 row = {'timestamp': round(time.time(), 6), **latest_g}
                 writer.writerow(row)
                 saved += 1
+
+                a = accel_est.update(row['speed_kmh'], row['timestamp'])
+                if accel_est.ready:
+                    max_decel = min(max_decel, a)
+                if not accel_est.hist:          # jeda > GAP_S: jangan bandingkan lintas jeda
+                    speed_hist.clear()
+                speed_hist.append(row['speed_kmh'])
+                crash_now = max(speed_hist) - row['speed_kmh'] >= CRASH_DROP_KMH
+                if crash_now and not in_crash:
+                    crash_marks.append((now - t_start, max(speed_hist)))
+                in_crash = crash_now
                 print(f"\rSAVED {saved:>6} | {saved / RATE_HZ / 60:5.1f} mnt | {row['speed_kmh']:>4.0f} km/h"
                       f" | RPM {row['rpm']:>5d} | PEDAL {row['pedal_gas']:>5.1f}%",
                       end='', flush=True)
@@ -198,7 +223,13 @@ def record(csv_file: str, duration: float = 0.0):
         print('\nTidak ada data tersimpan, file sesi dihapus.')
     else:
         print(f'\nBerhenti. {saved} baris (~{saved / RATE_HZ / 60:.1f} menit) tersimpan di {csv_file}.')
-        print('Sesi gagal (mis. tabrakan)? Pindahkan file ini ke training/rekaman/_buang/.')
+        print(f'Perlambatan terbesar: {max_decel:.1f} m/s^2 (dibatasi +-{ACCEL_CLIP:g}; rem darurat boleh menyentuh batas ini).')
+        if crash_marks:
+            where = ', '.join(f'detik {t:.0f} (dari {v:.0f} km/jam)' for t, v in crash_marks)
+            print(f'KEMUNGKINAN TABRAKAN: kecepatan anjlok seketika di {where}.')
+            print('Kalau benar tabrakan, pindahkan file ini ke training/rekaman/_buang/.')
+        else:
+            print('Tidak ada tanda tabrakan. Sesi aman dipakai.')
 
 
 def main():

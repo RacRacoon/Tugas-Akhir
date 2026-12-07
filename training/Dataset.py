@@ -246,7 +246,8 @@ def build_dataset(rekaman_dir: str = REKAMAN_DIR, output_path: str = OUTPUT_PATH
         print(f"  {col:<10}: " + " | ".join(parts))
     n_clip = int((df_combined['accel_ms2'].abs() >= ACCEL_CLIP).sum())
     if n_clip:
-        print(f"  PERIKSA: {n_clip} baris akselerasi menempel di +-{ACCEL_CLIP:g} m/s^2 (tabrakan?)")
+        print(f"  Info: {n_clip} baris akselerasi menempel di batas +-{ACCEL_CLIP:g} m/s^2 "
+              f"(wajar untuk rem darurat; tabrakan dicek oleh telext_v3.py saat merekam)")
     print("-" * 92)
 
     df_combined.to_csv(output_path, index=False)
