@@ -1,18 +1,20 @@
 {
-  // Build proposal tanpa latexmk/Perl: pdflatex -> bibtex -> pdflatex x2 (MiKTeX).
+  // Build proposal tanpa latexmk/Perl: pdflatex -> bibtex -> pdflatex x2.
+  // pdflatex/bibtex dipanggil lewat PATH, jadi jalan di MiKTeX maupun TeX Live
+  // dan di laptop mana pun (tanpa path C:/Users/<nama>/... yang berbeda-beda).
   // Hasil ke Proposal_TA_Rakan/build/, sama dengan .latexmkrc.
   "latex-workshop.latex.outDir": "%DIR%/build",
   "latex-workshop.latex.recipe.default": "first",
   "latex-workshop.latex.recipes": [
     {
-      "name": "pdflatex ➞ bibtex ➞ pdflatex × 2 (MiKTeX)",
-      "tools": ["pdflatex-miktex", "bibtex-miktex", "pdflatex-miktex", "pdflatex-miktex"]
+      "name": "pdflatex ➞ bibtex ➞ pdflatex × 2",
+      "tools": ["pdflatex", "bibtex", "pdflatex", "pdflatex"]
     }
   ],
   "latex-workshop.latex.tools": [
     {
-      "name": "pdflatex-miktex",
-      "command": "C:/Users/User/AppData/Local/Programs/MiKTeX/miktex/bin/x64/pdflatex.exe",
+      "name": "pdflatex",
+      "command": "pdflatex",
       "args": [
         "-synctex=1",
         "-interaction=nonstopmode",
@@ -22,8 +24,8 @@
       ]
     },
     {
-      "name": "bibtex-miktex",
-      "command": "C:/Users/User/AppData/Local/Programs/MiKTeX/miktex/bin/x64/bibtex.exe",
+      "name": "bibtex",
+      "command": "bibtex",
       "args": ["build/%DOCFILE%"],
       // bibtex dijalankan dari folder main.tex; cari main-blx.bib di build/ dan pustaka/ dari sini
       "env": { "BIBINPUTS": "build;.;" }

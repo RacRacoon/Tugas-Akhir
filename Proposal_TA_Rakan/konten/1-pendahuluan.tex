@@ -23,19 +23,21 @@ Tantangan lain datang dari data. Dataset OBD-II yang tersedia masih terbatas dan
 
 Dari latar belakang di atas, penulis merumuskan masalah dalam Tugas Akhir ini sebagai berikut:
 \begin{enumerate}
-    \item Deteksi ugal-ugalan berbasis citra memerlukan komputasi besar dan hanya menjangkau ruas jalan yang berkamera. Metode berbasis data kendaraan masih menilai perilaku dengan aturan atau ambang batas yang ditetapkan di awal. Ambang tersebut menilai setiap peristiwa sendiri-sendiri, padahal ugal-ugalan muncul sebagai rangkaian kejadian dalam beberapa detik. Diperlukan rancangan dan implementasi arsitektur hibrida CNN-BiLSTM dengan fungsi aktivasi PReLU yang mampu mengklasifikasi perilaku pengemudi langsung dari telemetri kendaraan yang dapat dibaca melalui OBD-II.
+    \item Deteksi ugal-ugalan berbasis citra memerlukan komputasi besar dan hanya menjangkau ruas jalan yang berkamera. Metode berbasis data kendaraan masih menilai perilaku dengan aturan atau ambang batas yang ditetapkan di awal. Ambang tersebut menilai setiap peristiwa sendiri-sendiri, sedangkan ugal-ugalan muncul sebagai rangkaian kejadian dalam beberapa detik. Diperlukan rancangan arsitektur yang mampu mengklasifikasi perilaku pengemudi langsung dari telemetri kendaraan yang dapat dibaca melalui OBD-II.
     \item Setelah dinormalisasi dengan \textit{Z-score}, data telemetri berpusat di sekitar nol, dan banyak neuron pada lapisan konvolusi menerima jumlah berbobot negatif. ReLU membuat keluaran neuron tersebut nol sehingga gradiennya hilang. Jika keadaan ini terus berlangsung, sebagian neuron berhenti belajar dan terjadilah \textit{dying ReLU}. Hingga kini belum diketahui akurasi dan kinerja model CNN-BiLSTM dengan PReLU dalam membedakan pengemudi normal dan ugal-ugalan pada data simulator \textit{BeamNG.drive}.
     \item Data latih diambil dari simulator, tetapi pengujian dilakukan pada mobil nyata melalui adaptor ELM327. Laju penangkapan data, resolusi nilai, dan jumlah besaran yang tersedia pada kedua sumber tidak sama. Belum diketahui pula sejauh mana model yang dilatih dengan data simulator mampu mengklasifikasi perilaku pengemudi pada data OBD-II dari mobil sungguhan.
 \end{enumerate}
 
-\section{Batasan Masalah atau Ruang Lingkup}
+\section{Batasan Masalah atau Ruang Lingkup} 
 Ruang lingkup penelitian ini dibatasi sebagai berikut:
 \begin{enumerate}
-    \item Kelas ugal-ugalan didefinisikan secara operasional lewat skenario rekaman: akselerasi dan pengereman mendadak, penahanan gigi rendah, belokan tajam, serta perpindahan jalur berulang. Niat dan kondisi emosi pengemudi tidak diukur.
+    \item Kelas ugal-ugalan didefinisikan secara operasional lewat skenario rekaman: akselerasi dan pengereman mendadak serta RPM yang ditahan tinggi dan tidak teratur. Niat dan kondisi emosi pengemudi selama pengambilan data dicatat untuk dijadikan sebagai \textit{ground truth}.
     \item Data latih berasal dari simulator BeamNG.drive melalui protokol UDP OutGauge. Dari paket itu hanya kecepatan, putaran mesin, dan kedalaman pedal gas yang dipakai.
-    \item Pengujian pada kendaraan nyata memakai satu mobil penumpang dari jenis yang lazim dijadikan kendaraan komersial. Data dibaca melalui adaptor ELM327 berkoneksi Bluetooth.
-    \item Model yang diimplementasikan berupa arsitektur hibrida CNN-BiLSTM dengan fungsi aktivasi PReLU. Masukannya empat fitur inti: kecepatan, putaran mesin (RPM), kedalaman pedal gas, dan akselerasi longitudinal hasil selisih kecepatan. Besaran lain baru ditambahkan bila tersedia di simulator dan sekaligus pada PID mobil uji.
-    \item Data simulator direkam oleh 5 sampai 10 pengemudi, termasuk penulis, dengan satu jenis transmisi.
+    \item Data yang diambil dari mobil nyata melalui adaptor ELM327 hanya mencakup kecepatan, putaran mesin, kedalaman pedal gas, dan akselerasi longitudinal yang diturunkan dari selisih kecepatan.
+    \item Data terbatas pada satu jenis transmisi, yaitu otomatis. Mobil yang dipakai adalah mobil yang banyak dipakai oleh khalayak umum, sehingga dataset valid untuk mayoritas kendaraan.
+    \item Pengujian pada kendaraan nyata memakai satu mobil penumpang dari jenis yang sering dijadikan kendaraan komersial. Data dibaca melalui adaptor ELM327 berkoneksi Bluetooth.
+    \item Model yang diimplementasikan berupa arsitektur hibrida CNN-BiLSTM dengan fungsi aktivasi PReLU. Masukannya empat fitur inti: kecepatan, putaran mesin (RPM), kedalaman pedal gas, dan akselerasi hasil selisih kecepatan.
+    \item Data simulator direkam oleh 20 pengemudi, termasuk penulis, dengan satu jenis transmisi.
     \item Faktor eksternal di simulator (cuaca, kepadatan lalu lintas, rambu, dan waktu) dibuat tetap agar evaluasi terpusat pada kemampuan algoritma membedakan gaya mengemudi normal dan ugal-ugalan.
 \end{enumerate}
 
