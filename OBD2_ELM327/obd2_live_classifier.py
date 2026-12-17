@@ -34,7 +34,15 @@ ditulis training.py, jadi selalu sama dengan data latih model. Di bawah
 min_speed_kmh (8 km/jam) model tidak memprediksi (data itu dibuang saat
 training); label terakhir ditahan dan jendela diisi ulang setelah mobil jalan.
 
+IMU ponsel (--imu): imu_ponsel.py ikut dijalankan di proses ini. Buka alamat yang
+dicetak di Chrome HP, tekan Mulai. Akselerasi lateral (accel_lat, m/s2, + saat
+belok kiri) dan laju yaw (yaw_rate, rad/s, + saat belok kiri) direkam di CSV
+pada tick yang sama dengan data OBD. Kalibrasi: mobil diam ~3 s, lalu arah maju
+dicari saat OBD menunjukkan mobil berakselerasi (--imu-maju gerak). Kedua fitur
+masuk model hanya bila features.json model memintanya.
+
 Contoh:
+  python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:0B:24:E2 --imu --label normal
   python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:0B:24:E2 --calibrate-pedal
   python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:0B:24:E2 --label normal
   python OBD2_ELM327/obd2_live_classifier.py --mock --pedal-min 0 --pedal-max 100   # uji tanpa mobil
@@ -61,6 +69,10 @@ from elm327_bluetooth import ELM327Session, discover_windows_endpoints  # noqa: 
 from obd2_pid_scanner import build_transport_from_args, print_discovered_endpoints  # noqa: E402
 from pid_catalog import decode_pid_value, parse_mode01_frames  # noqa: E402
 
+_IMU_DIR = os.path.normpath(os.path.join(_HERE, "..", "IMU_Ponsel"))
+if _IMU_DIR not in sys.path:
+    sys.path.insert(0, _IMU_DIR)
+
 MODELS_DIR = os.path.normpath(os.path.join(_HERE, "..", "Models"))
 LOG_DIR = os.path.join(_HERE, "drive_logs")
 PEDAL_CAL_PATH = os.path.join(_HERE, "pedal_calibration.json")
@@ -69,6 +81,7 @@ PEDAL_CAL_PATH = os.path.join(_HERE, "pedal_calibration.json")
 CORE_PID = {"speed_kmh": 0x0D, "rpm": 0x0C}
 PEDAL_CANDIDATES = (0x49, 0x4A, 0x5A)
 OBD_FEATURES = ("speed_kmh", "rpm", "pedal_gas", "accel_ms2")
+IMU_FEATURES = ("accel_lat", "yaw_rate")   # nama kolom sama dengan perekam MotionSim (telext_v2)
 
 # Dibaca jarang & hanya direkam (bukan masukan model).
 EXTRA_PID = {"engine_load": 0x04}
@@ -387,6 +400,39 @@ class StyleClassifier:
 
 
 # ==============================================================================
+# IMU PONSEL
+# ==============================================================================
+def start_imu(args: argparse.Namespace):
+    """Jalankan server halaman HP (+ UDP) dari IMU_Ponsel/imu_ponsel.py di thread."""
+    import ssl
+    import imu_ponsel as ip
+
+    proc = ip.ImuProcessor(args.imu_maju, args.imu_fc, args.imu_diam, args.balik_yaw)
+    ips = ip.local_ips()
+    try:
+        httpd = ip.QuietServer(("0.0.0.0", args.imu_port), ip.make_handler(proc))
+    except OSError:
+        sys.exit(f"[ERROR] Port {args.imu_port} sedang dipakai (imu_ponsel.py masih jalan?). "
+                 "Tutup dulu atau pakai --imu-port lain.")
+    scheme = "http"
+    if not args.imu_http:
+        cert_p, key_p = ip.ensure_cert(os.path.join(_IMU_DIR, "cert"), ips)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(cert_p, key_p)
+        httpd.ssl_ctx = ctx
+        scheme = "https"
+    threading.Thread(target=httpd.serve_forever, daemon=True, name="IMUServer").start()
+    if args.imu_udp_port:
+        threading.Thread(target=ip.udp_loop, args=(proc, args.imu_udp_port, False),
+                         daemon=True, name="IMUUdp").start()
+    urls = [f"{scheme}://{i}:{args.imu_port}" for i in (ips or ["<IP-laptop>"])]
+    print("[i] IMU ponsel aktif. Buka di Chrome HP sekarang supaya kalibrasi diam jalan selagi OBD tersambung:")
+    for u in urls:
+        print(f"      {u}")
+    return proc, httpd, urls
+
+
+# ==============================================================================
 # MAIN
 # ==============================================================================
 def parse_args() -> argparse.Namespace:
@@ -422,6 +468,17 @@ def parse_args() -> argparse.Namespace:
     s.add_argument("--thr-racing", type=float, default=0.85)
     s.add_argument("--thr-normal", type=float, default=0.50)
 
+    m = p.add_argument_group("IMU ponsel (akselerasi lateral & laju yaw)")
+    m.add_argument("--imu", action="store_true", help="Jalankan penerima IMU ponsel dan rekam accel_lat & yaw_rate.")
+    m.add_argument("--imu-port", type=int, default=8443, help="Port halaman web untuk HP (default 8443).")
+    m.add_argument("--imu-http", action="store_true", help="Sajikan HTTP biasa, bukan HTTPS (perlu flag Chrome).")
+    m.add_argument("--imu-udp-port", type=int, default=5555, help="Port UDP untuk aplikasi pengirim; 0 = mati.")
+    m.add_argument("--imu-maju", default="gerak", choices=["gerak", "x", "-x", "y", "-y", "z", "-z"],
+                   help="Arah maju: 'gerak' (dari akselerasi, dikonfirmasi OBD) atau sumbu ponsel.")
+    m.add_argument("--imu-fc", type=float, default=2.0, help="Frekuensi potong filter lolos-rendah IMU (Hz).")
+    m.add_argument("--imu-diam", type=float, default=3.0, help="Lama kalibrasi diam IMU (detik).")
+    m.add_argument("--balik-yaw", action="store_true", help="Balik tanda laju yaw bila uji tanda gagal.")
+
     o = p.add_argument_group("Rekaman")
     o.add_argument("--label", type=str, default="", help="Label ground-truth sesi ini (mis. normal / racing) untuk ditulis ke CSV.")
     o.add_argument("--no-log", action="store_true", help="Jangan simpan CSV.")
@@ -443,10 +500,12 @@ def main() -> None:
             override = [f.strip() for f in args.features.split(",")] if args.features else None
             print("[*] Memuat model ...")
             clf = StyleClassifier(args.model_dir, override, args.smoothing, args.thr_racing, args.thr_normal)
-            missing = [f for f in clf.features if f not in OBD_FEATURES]
+            available = OBD_FEATURES + (IMU_FEATURES if args.imu else ())
+            missing = [f for f in clf.features if f not in available]
             if missing:
-                model_note = (f"MODE LOG SAJA - fitur model {missing} tidak bisa dibaca dari OBD-II. "
-                              f"Latih ulang model dengan fitur OBD {list(OBD_FEATURES)}.")
+                hint = (" Jalankan dengan --imu." if not args.imu and all(f in OBD_FEATURES + IMU_FEATURES for f in missing)
+                        else f" Latih ulang model dengan fitur {list(OBD_FEATURES + IMU_FEATURES)}.")
+                model_note = f"MODE LOG SAJA - fitur model {missing} tidak tersedia.{hint}"
                 clf = None
             else:
                 model_note = f"aktif | window={clf.window} | fitur={clf.features}"
@@ -462,6 +521,12 @@ def main() -> None:
         print(f"[i] Aturan fitur dari {spec_src}: resolusi {spec['speed_res_kmh']:g} km/jam, "
               f"akselerasi MA m={spec['accel_ma_len']} clip +-{spec['accel_clip']:g}, "
               f"jeda segmen {spec['gap_s']:g} s, prediksi hanya >= {min_speed:g} km/jam")
+
+    imu = None
+    imu_httpd = None
+    imu_urls: List[str] = []
+    if args.imu and not args.calibrate_pedal:
+        imu, imu_httpd, imu_urls = start_imu(args)
 
     transport = build_transport_from_args(args)
     session = ELM327Session(transport=transport, enable_headers=False)
@@ -510,8 +575,10 @@ def main() -> None:
               + "".join(f", {n}=01{p:02X} (tiap {EXTRA_EVERY} siklus, rekam saja)" for n, p in extra_map.items())
               + f" | akhiran cepat '1': {'ya' if fast else 'tidak'}")
 
+        imu_cols = ["accel_lat", "yaw_rate", "accel_long_imu", "imu_status"] if imu else []
         columns = (["timestamp", "t_rel", "speed_kmh", "rpm", "pedal_gas_raw", "pedal_gas", "accel_ms2"]
-                   + list(extra_map) + ["poll_hz", "score_raw", "score_smooth", "style", "status", "label"])
+                   + imu_cols + list(extra_map)
+                   + ["poll_hz", "score_raw", "score_smooth", "style", "status", "label"])
         writer = None
         if not args.no_log:
             os.makedirs(LOG_DIR, exist_ok=True)
@@ -523,8 +590,24 @@ def main() -> None:
 
         poller = OBDPoller(session, pid_map, extra_map, fast, spec)
         poller.start()
+        model_needs_imu = bool(clf) and any(f in IMU_FEATURES for f in clf.features)
+        if imu:
+            def obd_says_accelerating() -> bool:
+                snap = poller.snapshot()
+                a = snap.get("accel_ms2")
+                v = snap.get("speed_kmh")
+                fresh = a and v and time.perf_counter() - a[1] < args.stale
+                return bool(fresh) and a[0] > 0.5 and v[0] > 3
+            if args.imu_maju == "gerak":
+                imu.maju_gate = obd_says_accelerating
 
-        print(f"\nScan berjalan @ {args.rate:.1f} Hz. Tekan Ctrl+C untuk berhenti.\n")
+        print(f"\nScan berjalan @ {args.rate:.1f} Hz. Tekan Ctrl+C untuk berhenti.")
+        if imu:
+            print("\nBuka alamat ini di Chrome HP, lalu tekan Mulai:")
+            for u in imu_urls:
+                print(f"   {u}")
+        print()
+        imu_msg = None
         interval = 1.0 / args.rate
         t0 = time.perf_counter()
         next_tick = t0 + interval
@@ -548,6 +631,12 @@ def main() -> None:
             snap = poller.snapshot()
             required = list(pid_map) + ["accel_ms2"]
             stale = [n for n in required if n not in snap or now - snap[n][1] > args.stale]
+            imu_s = imu.snapshot() if imu else None
+            if imu_s and imu_s["pesan"] != imu_msg:
+                imu_msg = imu_s["pesan"]
+                print(f"\n[IMU] {imu_msg}")
+            if model_needs_imu and imu_s["status"] != "ok":
+                stale.append(f"IMU ({imu_s['status']})")
             if stale:
                 was_stale = True
                 print(f"\r[{poller.status}] Menunggu data segar: {', '.join(stale)} "
@@ -560,6 +649,9 @@ def main() -> None:
             row = {n: snap[n][0] for n in required}
             row["pedal_gas"] = correct_pedal(row["pedal_gas_raw"], pmin, pmax) if pmax is not None else None
             extras = {n: snap[n][0] for n in extra_map if n in snap}
+            imu_ok = bool(imu_s) and imu_s["status"] == "ok"
+            if imu_ok:
+                row["accel_lat"], row["yaw_rate"] = imu_s["lat"], imu_s["yaw"]
             tick += 1
             # status: prediksi | isi_window | lambat (< min_speed) | tunggu_accel | log
             if not clf:
@@ -584,6 +676,8 @@ def main() -> None:
                                  row["speed_kmh"], row["rpm"], row["pedal_gas_raw"],
                                  "" if row["pedal_gas"] is None else f"{row['pedal_gas']:.2f}",
                                  f"{row['accel_ms2']:.4f}"]
+                                + ([f"{imu_s['lat']:.4f}", f"{imu_s['yaw']:.5f}", f"{imu_s['lon']:.4f}", imu_s["status"]]
+                                   if imu_ok else (["", "", "", imu_s["status"]] if imu else []))
                                 + [extras.get(n, "") for n in extra_map]
                                 + [f"{poller.cycle_hz:.2f}",
                                    "" if raw is None else f"{raw:.4f}",
@@ -606,8 +700,14 @@ def main() -> None:
             else:
                 head = "[LOG] "
             pedal_txt = f"{row['pedal_gas']:5.1f}%" if row["pedal_gas"] is not None else f"raw {row['pedal_gas_raw']:5.1f}%"
+            if imu_ok:
+                imu_txt = f"Lat {imu_s['lat']:+5.2f} | Yaw {imu_s['yaw']:+6.3f} | "
+            elif imu:
+                imu_txt = f"IMU {imu_s['status']} | "
+            else:
+                imu_txt = ""
             print(f"\r{head}Spd {row['speed_kmh']:4.0f} km/h | RPM {row['rpm']:5.0f} | "
-                  f"Pedal {pedal_txt} | Acc {row['accel_ms2']:+5.2f} m/s2 | "
+                  f"Pedal {pedal_txt} | Acc {row['accel_ms2']:+5.2f} | {imu_txt}"
                   f"poll {poller.cycle_hz:4.1f} Hz   ", end="", flush=True)
 
     except KeyboardInterrupt:
@@ -621,6 +721,8 @@ def main() -> None:
             poller.join(timeout=3.0)
         if log_file:
             log_file.close()
+        if imu_httpd:
+            imu_httpd.shutdown()
         session.close()
         print("\n\nScan dihentikan.")
 

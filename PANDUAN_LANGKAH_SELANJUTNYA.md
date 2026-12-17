@@ -16,7 +16,7 @@ Kondisi per 5 Desember 2026 (commit `978feef`). Semua perintah dijalankan dari f
 
 **Kesimpulan:** angka 98,4% belum bisa dipegang. Langkah berikutnya yang paling penting adalah **rekam dataset baru** yang lebih banyak dan beragam, lalu latih ulang. Arsitekturnya tidak perlu diubah dulu.
 
-> **Rencana setelah revisi proposal (17 Desember 2026):** sesuai masukan dosbing 2, rancangan akhir memakai **6 fitur**: 4 fitur OBD-II di atas ditambah **akselerasi lateral** dan **laju yaw**. Di BeamNG keduanya diambil dari MotionSim (port 4123), dan di Toyota Agya dari IMU ponsel Android yang dikirim lewat UDP. Kodenya **belum diubah**: perekam, `Dataset.py`, `training.py`, dan program mobil masih 4 fitur. Langkah di panduan ini tetap berlaku untuk 4 fitur sampai kode diperbarui setelah proposal disetujui.
+> **Rencana setelah revisi proposal (17 Desember 2026):** sesuai masukan dosbing 2, rancangan akhir memakai **6 fitur**: 4 fitur OBD-II di atas ditambah **akselerasi lateral** dan **laju yaw**. Di BeamNG keduanya diambil dari MotionSim (port 4123), dan di Toyota Agya dari IMU ponsel Android yang dikirim lewat UDP. Perekam `telext_v3.py` sudah merekam `accel_lat` dan `yaw_rate` dari MotionSim, dan `obd2_live_classifier.py --imu` merekam keduanya dari HP. `Dataset.py` dan `training.py` masih 4 fitur (kolom IMU diabaikan), jadi langkah di panduan ini tetap berlaku sampai training diperbarui setelah proposal disetujui.
 
 ---
 
@@ -40,7 +40,7 @@ Kondisi per 5 Desember 2026 (commit `978feef`). Semua perintah dijalankan dari f
 
 ### 2.3 Yang sengaja TIDAK dipakai
 
-Gigi (PID A4 tidak didukung mobil uji), pedal rem, akselerasi lateral, laju yaw, sudut kemudi (MotionSim sudah dihapus). Beban mesin (PID 04) ada di mobil tapi tidak ada di BeamNG, jadi hanya direkam waktu uji mobil.
+Gigi (PID A4 tidak didukung mobil uji), pedal rem, sudut kemudi. Akselerasi lateral dan laju yaw direkam lagi dari MotionSim (port 4123) untuk rencana model 6 fitur, tetapi belum dipakai training. Beban mesin (PID 04) ada di mobil tapi tidak ada di BeamNG, jadi hanya direkam waktu uji mobil.
 
 ---
 
@@ -62,7 +62,7 @@ Gigi (PID A4 tidak didukung mobil uji), pedal rem, akselerasi lateral, laju yaw,
 
 1. Buka BeamNG.drive (versi 0.39).
 2. **Options → Other → Protocols**, aktifkan **OutGauge**.
-3. IP `127.0.0.1`, port `4444`. MotionSim boleh dimatikan, sudah tidak dipakai.
+3. IP `127.0.0.1`, port `4444`. Aktifkan juga **MotionSim** (IP `127.0.0.1`, port `4123`); tanpa MotionSim perekam menunggu terus. Sekali saja, cek tanda dengan `python Telemetry_Extract/telext_v3.py --probe`: belok kiri harus memberi LAT dan YAW positif.
 4. Simpan.
 
 Tes cepat: masuk ke map, jalankan `python Telemetry_Extract/telext_v3.py normal --driver tes --duration 20`, lalu injak gas. Kalau angka kecepatan, RPM, dan pedal berubah di terminal, berarti sudah tersambung. Hapus file `training/rekaman/normal/normal_tes_*.csv` sesudahnya.

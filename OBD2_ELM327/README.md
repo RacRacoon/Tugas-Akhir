@@ -15,7 +15,7 @@ Pemindaian mobil uji (2 Des 2026, `scan_results/obd2_scan_20261202_115424.json`)
 | 3 | `pedal_gas` | OutGauge `throttle` (input pedal gas 0..1) x 100 | **PID `49`** Posisi Pedal Akselerator D (cadangan `4A`, `5A`), dikoreksi $\theta = \frac{P-P_{min}}{P_{max}-P_{min}} \times 100\%$ | % |
 | 4 | `accel_ms2` | selisih `speed_kmh` bulat / dt, MA m=3, clip ±15 | selisih **PID `0D`** / dt, MA m=3, clip ±15 | m/s² |
 
-Yang **tidak** dipakai karena tidak ada di mobil uji: posisi gigi (PID `A4` tidak didukung), pedal rem, akselerasi lateral, laju yaw, sudut kemudi (MotionSim sudah dihapus dari perekam).
+Yang **tidak** dipakai karena tidak ada di mobil uji: posisi gigi (PID `A4` tidak didukung), pedal rem, sudut kemudi. Akselerasi lateral dan laju yaw kini direkam dari MotionSim (`telext_v3.py`) dan IMU ponsel (`--imu`), tetapi belum masuk model 4 fitur.
 
 > **Pedal gas vs katup throttle:** PID `11` (Posisi Katup Throttle) adalah bukaan katup yang diatur ECU, bukan injakan kaki. Yang setara dengan `throttle` OutGauge adalah **PID `49`** (Posisi Pedal Akselerator D). Karena itu kolomnya dinamai `pedal_gas`, dan PID `11` tidak dipilih otomatis.
 
@@ -34,6 +34,17 @@ Lepas pedal, injak penuh sampai mentok ~2 detik, lalu lepas. Hasilnya tersimpan 
 python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:0B:24:E2 --label normal
 ```
 Aturan fitur (resolusi kecepatan, m dan clip akselerasi, jeda segmen, kecepatan minimum) dibaca dari `Models/features.json`, jadi selalu sama dengan data latih. Di bawah `min_speed_kmh` (8 km/jam untuk model yang dilatih ulang) model tidak memprediksi dan label terakhir ditahan.
+
+### OBD-II + IMU ponsel (`--imu`)
+```powershell
+python OBD2_ELM327/obd2_live_classifier.py --bt-mac 00:1D:A5:0B:24:E2 --imu --label normal
+```
+1. Pasang HP tetap di dudukan, sambungkan HP dan laptop ke jaringan yang sama (hotspot HP atau hotspot laptop).
+2. Jalankan perintah di atas **saat mobil masih diam**. Program langsung mencetak alamat seperti `https://10.186.3.218:8443`; buka di Chrome HP, lewati peringatan sertifikat (Lanjutan → Lanjutkan), tekan **Mulai**.
+3. Kalibrasi diam (~3 s) berjalan selagi OBD tersambung. Setelah itu muncul `[IMU] Sekarang akselerasi LURUS ke depan`: jalankan mobil lurus. Arah maju hanya diambil ketika OBD juga menunjukkan akselerasi > 0,5 m/s², jadi mengerem tidak mengacaukannya.
+4. Setelah `[IMU] ... Siap.`, baris status menampilkan `Lat` (m/s², + saat belok kiri) dan `Yaw` (rad/s, + saat belok kiri). Kalau saat belok kiri `Yaw` negatif, ulangi dengan `--balik-yaw`.
+
+Kolom tambahan di CSV: `accel_lat, yaw_rate, accel_long_imu, imu_status`. Model saat ini (4 fitur) tidak memakainya, jadi klasifikasi tetap jalan walau IMU `basi`. Kalau model dilatih ulang dengan `accel_lat` dan `yaw_rate` di `features.json`, program otomatis memasukkannya ke model dan menunggu IMU `ok` sebelum memprediksi. Opsi lain: `--imu-maju -z` (sumbu tetap, tanpa kalibrasi gerak), `--imu-port`, `--imu-fc`, `--imu-diam`.
 
 Kolom CSV (`drive_logs/obd_drive_*.csv`): `timestamp, t_rel, speed_kmh, rpm, pedal_gas_raw, pedal_gas, accel_ms2, engine_load, poll_hz, score_raw, score_smooth, style, status, label`. Isi `status`: `prediksi`, `isi_window`, `lambat` (di bawah kecepatan minimum), `tunggu_accel`, atau `log`. File ini bisa langsung dibaca `training/Dataset.py` (kolom yang dipakai sama): taruh di folder berisi subfolder `normal/` dan `racing/`, lalu `python training/Dataset.py --dir <folder> --out <file>.csv`.
 
