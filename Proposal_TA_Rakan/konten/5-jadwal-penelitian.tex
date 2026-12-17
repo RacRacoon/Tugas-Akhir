@@ -19,8 +19,11 @@
     Uji coba ELM327 dan pemeriksaan PID mobil
      & \G & \G & \w & \w & \w & \w & \w & \w & \w & \w & \w & \w & \w & \w & \w & \w \\
     \hline
-    Perekaman sesi simulator dari beberapa pengemudi
-     & \G & \G & \G & \G & \w & \w & \w & \w & \w & \w & \w & \w & \w & \w & \w & \w \\
+    Integrasi MotionSim dan IMU ponsel (perekam, penerima UDP, kalibrasi sumbu)
+     & \G & \G & \w & \w & \w & \w & \w & \w & \w & \w & \w & \w & \w & \w & \w & \w \\
+    \hline
+    Perekaman sesi simulator dari 20 pengemudi
+     & \w & \G & \G & \G & \G & \w & \w & \w & \w & \w & \w & \w & \w & \w & \w & \w \\
     \hline
     \textit{Preprocessing} dan penyesuaian fitur
      & \w & \w & \G & \G & \G & \w & \w & \w & \w & \w & \w & \w & \w & \w & \w & \w \\
@@ -46,4 +49,4 @@
   \end{tabular}
 \end{table}
 
-Rencana pelaksanaan penelitian selama 16 minggu ditunjukkan oleh Tabel~\ref{tbl:timeline}. Dua minggu pertama dialokasikan untuk mencoba adaptor ELM327 pada mobil uji, memeriksa PID yang didukung, dan mengukur laju aliran data. Perekaman sesi simulator oleh 5 sampai 10 pengemudi, termasuk penulis, berlangsung selama empat minggu pertama. \textit{Preprocessing} mulai dikerjakan pada minggu ketiga, ketika laju aliran data mobil sudah diketahui, agar data simulator dapat langsung disesuaikan. Minggu kelima sampai kedelapan diisi dengan \textit{training} dan optimisasi model, yang kemudian disusul ablasi dan analisis fitur. Pengujian \textit{real-time} di BeamNG dijadwalkan pada minggu kesembilan dan kesepuluh, lalu pengujian mobil di area tertutup pada minggu kesebelas hingga ketiga belas. Bila model belum memenuhi kriteria pada Tabel~\ref{tab:kriteria}, minggu kedua belas sampai keempat belas dipakai untuk memperbaiki sistem mengikuti alur pada Gambar~\ref{fig:urutan}. Penulisan buku Tugas Akhir dimulai pada minggu kesembilan dan berjalan paralel dengan tahap pengujian.
+Rencana pelaksanaan penelitian selama 16 minggu ditunjukkan oleh Tabel~\ref{tbl:timeline}. Dua minggu pertama dialokasikan untuk mencoba adaptor ELM327 pada mobil uji, memeriksa PID yang didukung, dan mengukur laju aliran data. Pada dua minggu yang sama, perekam simulator dilengkapi kembali dengan MotionSim, dan program di mobil dilengkapi penerima data IMU ponsel beserta kalibrasi sumbunya. Perekaman sesi simulator oleh 20 pengemudi, termasuk penulis, berlangsung dari minggu kedua sampai minggu kelima. \textit{Preprocessing} mulai dikerjakan pada minggu ketiga, ketika laju aliran data mobil sudah diketahui, agar data simulator dapat langsung disesuaikan. Minggu kelima sampai kedelapan diisi dengan \textit{training} dan optimisasi model, yang kemudian disusul ablasi dan analisis fitur. Pengujian \textit{real-time} di BeamNG dijadwalkan pada minggu kesembilan dan kesepuluh, lalu pengujian mobil di area tertutup pada minggu kesebelas hingga ketiga belas. Bila model belum memenuhi kriteria pada Tabel~\ref{tab:kriteria}, minggu kedua belas sampai keempat belas dipakai untuk memperbaiki sistem mengikuti alur pada Gambar~\ref{fig:urutan}. Penulisan buku Tugas Akhir dimulai pada minggu kesembilan dan berjalan paralel dengan tahap pengujian.

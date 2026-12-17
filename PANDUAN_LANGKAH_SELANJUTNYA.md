@@ -16,6 +16,8 @@ Kondisi per 5 Desember 2026 (commit `978feef`). Semua perintah dijalankan dari f
 
 **Kesimpulan:** angka 98,4% belum bisa dipegang. Langkah berikutnya yang paling penting adalah **rekam dataset baru** yang lebih banyak dan beragam, lalu latih ulang. Arsitekturnya tidak perlu diubah dulu.
 
+> **Rencana setelah revisi proposal (17 Desember 2026):** sesuai masukan dosbing 2, rancangan akhir memakai **6 fitur**: 4 fitur OBD-II di atas ditambah **akselerasi lateral** dan **laju yaw**. Di BeamNG keduanya diambil dari MotionSim (port 4123), dan di Toyota Agya dari IMU ponsel Android yang dikirim lewat UDP. Kodenya **belum diubah**: perekam, `Dataset.py`, `training.py`, dan program mobil masih 4 fitur. Langkah di panduan ini tetap berlaku untuk 4 fitur sampai kode diperbarui setelah proposal disetujui.
+
 ---
 
 ## 2. Parameter yang diambil sekarang
@@ -49,7 +51,7 @@ Gigi (PID A4 tidak didukung mobil uji), pedal rem, akselerasi lateral, laju yaw,
 [2] Folder rekaman (sudah disiapkan)
 [3] Rekam sesi NORMAL   ─┐  telext_v3.py normal --driver <nama>
 [4] Rekam sesi UGAL     ─┤  telext_v3.py racing --driver <nama>
-[5] Cek rekaman          ┘  ulangi: 5–10 pengemudi, min. 1 sesi per kelas per orang
+[5] Cek rekaman          ┘  ulangi: 20 pengemudi, min. 1 sesi per kelas per orang
 [6] python training/Dataset.py      (gabung SEMUA sesi)
 [7] python training/training.py --no-show
 [8] Baca hasil di Models/
@@ -103,8 +105,8 @@ Berhenti dengan **Ctrl+C**. Terminal akan menampilkan nama file, jumlah baris, d
 | Mobil, mode transmisi, map, cuaca, dan jam **sama** untuk kedua kelas | Supaya model belajar gaya mengemudi, bukan perbedaan mobil atau gigi |
 | Mode transmisi sebaiknya sama dengan mobil uji (otomatis/manual) | Pola RPM-kecepatan ikut gaya transmisi |
 | **Rute boleh beda** antarsesi, tapi kedua kelas harus melewati jenis jalan yang mirip | Sekarang kecepatan normal maksimal 95 km/jam vs ugal 149 km/jam, jadi model bisa "curang" lewat kecepatan |
-| Maksimal ~15 menit per sesi, minimal 1 sesi per kelas per pengemudi | Target sekitar 75–150 menit per kelas (5–10 sesi × 15 menit) |
-| 5–10 pengemudi, termasuk penulis | Supaya tidak hafal gaya satu orang. Sesi 1–2 pengemudi bisa disisihkan utuh sebagai uji "pengemudi baru" |
+| Maksimal ~15 menit per sesi, minimal 1 sesi per kelas per pengemudi | Target sekitar 300 menit per kelas (20 sesi × 15 menit) |
+| 20 pengemudi, termasuk penulis | Supaya tidak hafal gaya satu orang. Sesi 3 pengemudi disisihkan utuh sebagai uji "pengemudi baru" |
 | Sesi normal: tetap ada belok, nanjak, berhenti di lampu, sesekali menyalip wajar | Kelas normal jangan cuma "jalan pelan konstan" |
 | Sesi ugal: gas dalam, rem mendadak, zig-zag, menyalip agresif | Sesuai indikator ugal-ugalan di Bab 2 |
 | **Kalau tabrakan: tekan Ctrl+C**, pindahkan file sesi itu ke `_buang/` (atau biarkan kalau tabrakannya di akhir dan potongan sebelumnya mau dipakai), reset mobil, lalu rekam sesi baru | Lonjakan akselerasi tabrakan merusak data (pernah muncul −18,9 m/s²) |
