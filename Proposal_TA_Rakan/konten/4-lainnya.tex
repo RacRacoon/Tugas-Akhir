@@ -146,9 +146,9 @@ Temuan percobaan 1 ditindaklanjuti dengan tiga perbaikan. Filter khusus kelas no
   \end{tabular}
 \end{table}
 
-Akurasi naik dari 88\% menjadi 97\%, dan \textit{F1-score} kedua kelas menjadi 0,97. Pola kesalahannya pun berbalik. Tidak satu pun jendela berbahaya lolos (\textit{recall} 1,00), dan kesalahan yang tersisa berupa 6 jendela normal yang ditandai berbahaya. Bagi sistem pemantau keselamatan, alarm palsu seperti ini lebih dapat diterima daripada perilaku berbahaya yang tidak terdeteksi. Kurva pelatihan tidak lagi memperlihatkan \textit{loss} validasi yang naik, dan pelatihan berjalan sekitar 37 \textit{epoch}.
+Akurasi naik dari 88\% menjadi 97\%, dan \textit{F1-score} kedua kelas menjadi 0,97. Pola kesalahannya pun berbalik. Tidak satu pun jendela berbahaya lolos (\textit{recall} 1,00), dan kesalahan yang tersisa berupa 6 jendela normal yang ditandai berbahaya. Bagi sistem pemantau keselamatan, alarm palsu seperti ini lebih dapat diterima daripada gaya mengemudi berbahaya yang tidak terdeteksi. Kurva pelatihan tidak lagi memperlihatkan \textit{loss} validasi yang naik, dan pelatihan berjalan sekitar 37 \textit{epoch}.
 
-Untuk mengetahui fitur yang paling menentukan, penulis menghitung AUC setiap fitur tunggal pada dataset percobaan 2 (Tabel~\ref{tab:auc-fitur}). Fitur yang bertanda, yaitu akselerasi, laju yaw, dan fitur kemudi, dihitung dari nilai mutlaknya atau dari simpangan bakunya dalam satu jendela, karena belok ke kiri maupun ke kanan sama-sama dapat menandakan perilaku berbahaya.
+Untuk mengetahui fitur yang paling menentukan, penulis menghitung AUC setiap fitur tunggal pada dataset percobaan 2 (Tabel~\ref{tab:auc-fitur}). Fitur yang bertanda, yaitu akselerasi, laju yaw, dan fitur kemudi, dihitung dari nilai mutlaknya atau dari simpangan bakunya dalam satu jendela, karena belok ke kiri maupun ke kanan sama-sama dapat menandakan gaya mengemudi berbahaya.
 
 \begin{table}[H]
   \centering
@@ -180,7 +180,7 @@ Untuk mengetahui fitur yang paling menentukan, penulis menghitung AUC setiap fit
   \end{tabular}
 \end{table}
 
-Putaran mesin dan posisi gigi muncul sebagai pembeda terkuat. Di sesi normal, 54\% cuplikan berada pada gigi 7. Di sesi berbahaya, sebagian besar cuplikan berada pada gigi 3 sampai 5 dengan putaran mesin yang lebih tinggi. Temuan ini sejalan dengan indikator perilaku berbahaya pada BAB II. Fitur gerak lateral dan kemudi membedakan kelas lewat variasinya dalam satu jendela, pola yang dapat ditangkap lapisan konvolusi dan LSTM.
+Putaran mesin dan posisi gigi muncul sebagai pembeda terkuat. Di sesi normal, 54\% cuplikan berada pada gigi 7. Di sesi berbahaya, sebagian besar cuplikan berada pada gigi 3 sampai 5 dengan putaran mesin yang lebih tinggi. Temuan ini sejalan dengan indikator gaya mengemudi berbahaya pada BAB II. Fitur gerak lateral dan kemudi membedakan kelas lewat variasinya dalam satu jendela, pola yang dapat ditangkap lapisan konvolusi dan LSTM.
 
 Rancangan akhir memakai enam fitur pada Tabel~\ref{tab:fitur}. Tiga di antaranya, yaitu putaran mesin (AUC 0,93), kecepatan (0,70), dan kedalaman pedal gas (0,70), sudah mampu membedakan kelas pada dataset percobaan 2. Akselerasi lateral dan laju yaw dari MotionSim juga membedakan kelas dengan AUC 0,76 dan 0,74, dan di mobil keduanya diambil dari IMU ponsel. AUC akselerasi longitudinal sebesar 0,78 dihitung dari data MotionSim, sehingga daya pisah akselerasi hasil selisih kecepatan masih perlu diukur ulang. Posisi gigi (AUC 0,80) tidak dijadikan fitur inti karena mobil uji tidak menyediakan PID A4 (Subbab~\ref{subsec:hasil-obd}).
 
@@ -446,7 +446,7 @@ Model empat fitur ini dapat dijalankan pada data mobil. Program OBD-II memuat mo
 Hasil percobaan 2 dan 3 belum dapat dijadikan ukuran kemampuan generalisasi model. Ada tiga catatan.
 \begin{enumerate}
   \item Setiap kelas baru memiliki satu sesi rekaman dari satu pengemudi, sekitar 7,5 menit pada percobaan 2 dan 15 menit pada percobaan 3. Data latih, validasi, dan uji diambil dari blok-blok sesi yang sama, sehingga kondisinya mirip. Pada percobaan 2, akurasi dan AUC validasi sudah mencapai 1,00 sejak sekitar \textit{epoch} ke-6, tanda bahwa data validasi terlalu mudah untuk memilih model terbaik. Pada percobaan 3, AUC validasi tertinggi tercapai pada \textit{epoch} ke-4 lalu naik-turun, karena data validasi hanya berisi 14 blok.
-  \item Dominasi putaran mesin dan posisi gigi perlu dipastikan memang berasal dari perilaku pengemudi, dan tidak timbul dari perbedaan mode transmisi atau kendaraan antarsesi. Pada percobaan 3, rentang RPM dan kecepatan sesi normal dan sesi berbahaya juga berbeda jauh, sehingga sebagian perbedaan itu bisa berasal dari jalan yang dilalui.
+  \item Dominasi putaran mesin dan posisi gigi perlu dipastikan memang berasal dari gaya mengemudi, dan tidak timbul dari perbedaan mode transmisi atau kendaraan antarsesi. Pada percobaan 3, rentang RPM dan kecepatan sesi normal dan sesi berbahaya juga berbeda jauh, sehingga sebagian perbedaan itu bisa berasal dari jalan yang dilalui.
   \item Rem darurat pada sesi berbahaya, misalnya dari 136 ke 90~km/jam dalam sekitar satu detik, membuat 23 baris akselerasi menempel di batas $-15$~m/s$^{2}$. Perlambatan di luar batas itu hilang dari data, tetapi batas yang sama juga berlaku di mobil. Program perekam memeriksa tabrakan dengan aturan tersendiri, yaitu kecepatan yang turun minimal 35~km/jam dalam 0,3~s, dan tidak menemukan tabrakan pada kedua rekaman.
 \end{enumerate}
 
